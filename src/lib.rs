@@ -68,6 +68,7 @@
 //! assert!(eigs[0].abs() < 1e-10);
 //! ```
 
+pub mod anyon;
 pub mod coord;
 pub mod exact;
 pub mod field;
@@ -79,6 +80,10 @@ pub mod substitution;
 pub mod window;
 
 // Convenience re-exports.
+pub use anyon::{
+    f_matrix, fuse, fusion_multiplicity, fusion_paths_to_tau, fusion_paths_to_vacuum,
+    pentagon_deviation, r_matrix, total_quantum_dimension, FibonacciAnyon,
+};
 pub use coord::{
     FracInternal, InternalCoord, InternalProjection, LatticeCoord, PhysicalCoord,
     PhysicalProjection, Project,
