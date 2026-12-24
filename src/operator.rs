@@ -236,8 +236,8 @@ mod tests {
         let adj = LatticeOperator::adjacency(&f);
         let lap = LatticeOperator::laplacian(&adj);
         // Each row of L must sum to zero.
-        for i in 0..lap.size() {
-            let row_sum: f64 = lap.rows[i].iter().map(|&(_, w)| w).sum();
+        for (i, row) in lap.rows.iter().enumerate() {
+            let row_sum: f64 = row.iter().map(|&(_, w)| w).sum();
             assert!(
                 row_sum.abs() < 1e-12,
                 "Laplacian row {} sums to {} (should be 0)",
@@ -298,8 +298,8 @@ mod tests {
         let n = lap.size();
 
         let mut v = vec![0.0; n];
-        for i in 0..n {
-            v[i] = (i as f64 * 0.7).sin() + (i as f64 * 1.3).cos();
+        for (i, elem) in v.iter_mut().enumerate() {
+            *elem = (i as f64 * 0.7).sin() + (i as f64 * 1.3).cos();
         }
         let lv = lap.apply_vec(&v);
         let quad: f64 = v.iter().zip(lv.iter()).map(|(&a, &b)| a * b).sum();

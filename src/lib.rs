@@ -68,9 +68,12 @@
 //! ```
 
 pub mod coord;
+pub mod exact;
 pub mod field;
+pub mod layered;
 pub mod operator;
 pub mod spectrum;
+pub mod substitution;
 pub mod window;
 
 // Convenience re-exports.
@@ -78,7 +81,10 @@ pub use coord::{
     FracInternal, InternalCoord, InternalProjection, LatticeCoord, PhysicalCoord,
     PhysicalProjection, Project,
 };
+pub use exact::PhiInt;
 pub use field::LatticeField;
+pub use layered::{Layer, LayeredWindow, Pentagon};
 pub use operator::LatticeOperator;
 pub use spectrum::{level_spacing, LevelSpacing, SpectralClass};
+pub use substitution::{SubstitutionMatrix, TileCounts, TileType};
 pub use window::{penrose_patch, PentagonWindow};

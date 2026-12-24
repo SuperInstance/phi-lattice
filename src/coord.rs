@@ -272,6 +272,6 @@ mod tests {
     #[test]
     fn lattice_norm_is_integer() {
         let c = LatticeCoord::new([3, -1, -1, 0, -1]).unwrap();
-        assert_eq!(c.lattice_norm_sq(), 9 + 1 + 1 + 0 + 1);
+        assert_eq!(c.lattice_norm_sq(), 12);
     }
 }
