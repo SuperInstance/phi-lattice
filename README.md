@@ -55,6 +55,42 @@ let eigs = phi_lattice::spectrum::smallest_eigenvalues(&laplacian, 1, 30, 42);
 assert!(eigs[0].abs() < 1e-10);
 ```
 
+## See it work
+
+Two examples showcase the crate's flagship capabilities — run them with:
+
+```bash
+# Exact Penrose diffraction pattern in the window Fourier space
+cargo run --example diffraction_peaks
+
+# Spectral statistics: Penrose tiling vs. square grid
+cargo run --example spectral_compare
+```
+
+### Diffraction peaks
+
+Generates 1,451 reciprocal-lattice vectors, computes exact intensities via the
+acceptance-window Fourier transform, and renders a heat-map SVG. The pattern
+exhibits 10-fold dihedral symmetry and golden-ratio scaling between intensity
+ring hierarchies.
+
+![Diffraction pattern of a Penrose P3 patch](assets/diffraction_peaks.svg)
+
+### Spectral statistics comparison
+
+Builds the graph Laplacian of a Penrose P3 patch (358 vertices) and a
+comparable square grid, runs Lanczos iteration, and classifies each system's
+spectral type via the Oganesyan–Huse mean level-spacing ratio ⟨r⟩.
+
+| System | ⟨r⟩ | Classification |
+|--------|-----|----------------|
+| Penrose P3 (358 verts) | 0.456 | **Intermediate** (fractal / critical) |
+| Square grid (13 × 17) | 0.359 | Poisson (localized / integrable) |
+| Poisson reference | 0.386 | Localized |
+| GOE reference | 0.536 | Extended / chaotic |
+
+![Spectral staircase comparison](assets/spectral_compare.svg)
+
 ## Modules
 
 | Module | Contents |

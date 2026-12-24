@@ -21,7 +21,12 @@ fn main() {
     // ── 1. Substitution frequency convergence ──────────────────────────
     println!("1. Substitution frequencies → φ");
     let mut counts = TileCounts::seed();
-    println!("   n=0: thick={:3} thin={:3} ratio={:.10}", counts.thick, counts.thin, counts.thick as f64 / counts.thin.max(1) as f64);
+    println!(
+        "   n=0: thick={:3} thin={:3} ratio={:.10}",
+        counts.thick,
+        counts.thin,
+        counts.thick as f64 / counts.thin.max(1) as f64
+    );
     for i in 1..=8 {
         counts = counts.inflate();
         let ratio = counts.thick as f64 / counts.thin.max(1) as f64;
@@ -34,9 +39,13 @@ fn main() {
             );
         }
     }
-    let final_err = (counts.thick as f64 / counts.thin as f64 - std::f64::consts::GOLDEN_RATIO).abs();
+    let final_err =
+        (counts.thick as f64 / counts.thin as f64 - std::f64::consts::GOLDEN_RATIO).abs();
     assert!(final_err < 1e-5, "frequency should converge to φ");
-    println!("   ✓ converged to φ in 8 iterations (error = {:.2e})", final_err);
+    println!(
+        "   ✓ converged to φ in 8 iterations (error = {:.2e})",
+        final_err
+    );
 
     // ── 2. Unimodularity + PF eigenvalue ───────────────────────────────
     println!("\n2. Substitution matrix properties");
@@ -70,7 +79,11 @@ fn main() {
         x = x * PhiInt::PHI;
         x = x * inv; // multiply by φ then divide by φ = identity
     }
-    assert_eq!(x, PhiInt::new(3, 5), "1000 round-trips through φ must be identity");
+    assert_eq!(
+        x,
+        PhiInt::new(3, 5),
+        "1000 round-trips through φ must be identity"
+    );
     println!("   ✓ 1000 multiply/divide by φ: exact identity (no drift)");
 
     // ── 4. Layer indexing ───────────────────────────────────────────────
@@ -93,11 +106,17 @@ fn main() {
     println!("\n5. f64 vs ℤ[φ] divergence");
     // At large coordinates, f64 internal projection drifts
     let big_coord = [1000000i64, -999999, 0, 0, -1]; // sum = 0
-    let exact_norm = big_coord.iter().map(|&c| (c as i64) * (c as i64)).sum::<i64>();
-    let f64_norm = big_coord.iter().map(|&c| (c as f64) * (c as f64)).sum::<f64>() as i64;
+    let exact_norm = big_coord.iter().map(|&c| c * c).sum::<i64>();
+    let f64_norm = big_coord
+        .iter()
+        .map(|&c| (c as f64) * (c as f64))
+        .sum::<f64>() as i64;
     let drift = (exact_norm - f64_norm).abs();
     if drift > 0 {
-        println!("   f64 drift at large coords: {} (exact={})", drift, exact_norm);
+        println!(
+            "   f64 drift at large coords: {} (exact={})",
+            drift, exact_norm
+        );
     } else {
         println!("   no drift at these coordinates (but grows as coords²)");
     }
