@@ -1,6 +1,6 @@
 # phi-lattice
 
-Sparse tensor algebra on the A₄ lattice — Penrose cut-and-project fields, graph Laplacians, window-space spectral methods, and exact diffraction.
+Sparse tensor algebra on quasilattices — Penrose cut-and-project tilings, graph Laplacians, spectral methods, and closed-form diffraction.
 
 [![Crates.io](https://img.shields.io/crates/v/phi-lattice.svg)](https://crates.io/crates/phi-lattice)
 [![Docs.rs](https://img.shields.io/docsrs/phi-lattice.svg)](https://docs.rs/phi-lattice)
@@ -8,7 +8,7 @@ Sparse tensor algebra on the A₄ lattice — Penrose cut-and-project fields, gr
 
 ## Why
 
-Dense tensor libraries (ndarray, nalgebra, torch) assume a periodic index set. Convolution theorems, FFT, and Bloch's theorem all rest on periodicity. A quasicrystal has none. The Penrose tiling's adjacency structure is aperiodic, its Laplacian spectrum is a Cantor set, and there is no momentum space.
+Dense tensor libraries (ndarray, nalgebra, torch) assume a periodic index set. Convolution theorems, FFT, and Bloch's theorem all rest on periodicity. A quasicrystal has none. The Penrose tiling's adjacency structure is aperiodic, and there is no Bloch momentum to label its eigenstates.
 
 phi-lattice embraces the aperiodicity instead of fighting it.
 
@@ -26,7 +26,7 @@ phi-lattice embraces the aperiodicity instead of fighting it.
 
 **The lattice is the index set.** No resampling, no padding, no periodic boundary conditions. `LatticeField<T>` indexes by `LatticeCoord` directly.
 
-**The internal space is the spectral domain.** The diffraction intensity is |Ŵ(k⊥)|² — the squared Fourier transform of the acceptance window evaluated at internal-space wavevectors.
+**The internal space is the spectral domain.** Diffraction amplitudes are Fourier transforms of the acceptance windows, evaluated at internal-space wavevectors.
 
 ## Quick start
 
@@ -36,7 +36,7 @@ use phi_lattice::field::LatticeField;
 use phi_lattice::operator::LatticeOperator;
 use phi_lattice::window::{PentagonWindow, penrose_patch};
 
-// Generate a Penrose tiling patch by cut-and-project
+// A pentagonal quasilattice: one window on the sum-zero (A₄) lattice
 let window = PentagonWindow::unit();
 let patch = penrose_patch(&window, 5);
 
@@ -55,39 +55,65 @@ let eigs = phi_lattice::spectrum::smallest_eigenvalues(&laplacian, 1, 30, 42);
 assert!(eigs[0].abs() < 1e-10);
 ```
 
+## The Penrose tiling itself
+
+The quick start uses a single window on A₄. The Penrose P3 rhomb tiling needs
+four windows on Z⁵ (de Bruijn): `P`, `−φP`, `φP`, `−P`.
+
+```rust
+use phi_lattice::layered::LayeredWindow;
+use phi_lattice::p3::{bragg_amplitude, inflate_patch_p3, p3_edges, penrose_patch_p3};
+
+let window = LayeredWindow::penrose();
+let vertices = penrose_patch_p3(&window, 4);
+let (edges, edge_length) = p3_edges(&vertices);
+assert_eq!(edge_length, 1.0);
+assert!(!edges.is_empty());
+
+// Inflation: the tiling with edge length φ, on a subset of the vertices.
+let coarse = inflate_patch_p3(&window, 4);
+assert!(coarse.len() < vertices.len());
+
+// Bragg amplitude, normalised to 1 at h = 0.
+let (re, im) = bragg_amplitude(&window, [0; 5]);
+assert!((re - 1.0).abs() < 1e-12 && im.abs() < 1e-12);
+```
+
 ## See it work
 
-Two examples showcase the crate's flagship capabilities — run them with:
-
 ```bash
-# Exact Penrose diffraction pattern in the window Fourier space
-cargo run --example diffraction_peaks
+# Penrose P3 Bragg peaks
+cargo run --release --example diffraction_peaks
 
-# Spectral statistics: Penrose tiling vs. square grid
-cargo run --example spectral_compare
+# Level-spacing statistics: Penrose disc vs. square grid
+cargo run --release --example spectral_compare
 ```
 
 ### Diffraction peaks
 
-Generates 1,451 reciprocal-lattice vectors, computes exact intensities via the
-acceptance-window Fourier transform, and renders a heat-map SVG. The pattern
-exhibits 10-fold dihedral symmetry and golden-ratio scaling between intensity
-ring hierarchies.
+Evaluates 9,031 reflections and draws the 791 with intensity at least 0.001
+and |k| ≤ 16 at their physical wavevectors. All 81 peaks above 0.01 have an
+equal partner after a 36° turn (10-fold symmetry). The closed form is checked
+in the tests against a direct sum over the vertices.
 
-![Diffraction pattern of a Penrose P3 patch](assets/diffraction_peaks.svg)
+![Diffraction pattern of the Penrose P3 tiling](assets/diffraction_peaks.svg)
 
 ### Spectral statistics comparison
 
-Builds the graph Laplacian of a Penrose P3 patch (358 vertices) and a
-comparable square grid, runs Lanczos iteration, and classifies each system's
-spectral type via the Oganesyan–Huse mean level-spacing ratio ⟨r⟩.
+The full Laplacian spectrum of a 466-vertex disc of the P3 tiling and of a
+19 × 26 grid, with the Oganesyan–Huse mean level-spacing ratio ⟨r⟩.
 
-| System | ⟨r⟩ | Classification |
-|--------|-----|----------------|
-| Penrose P3 (358 verts) | 0.456 | **Intermediate** (fractal / critical) |
-| Square grid (13 × 17) | 0.359 | Poisson (localized / integrable) |
-| Poisson reference | 0.386 | Localized |
-| GOE reference | 0.536 | Extended / chaotic |
+| System | ⟨r⟩ |
+|--------|-----|
+| Penrose P3 disc (466 vertices) | 0.321 |
+| Square grid (19 × 26) | 0.396 |
+| Poisson reference | 0.386 |
+| GOE reference | 0.531 |
+
+These numbers do **not** classify the Penrose spectrum: the disc is nearly
+five-fold symmetric and the sectors are not separated, which pushes ⟨r⟩ down.
+Versions up to 0.5.2 reported 0.456 ("intermediate"); that was measured on the
+single-window A₄ set, from Ritz values rather than the spectrum.
 
 ![Spectral staircase comparison](assets/spectral_compare.svg)
 
@@ -99,19 +125,22 @@ spectral type via the Oganesyan–Huse mean level-spacing ratio ⟨r⟩.
 | `field` | `LatticeField<T>` — sparse tensor field over A₄ |
 | `operator` | `LatticeOperator` — adjacency, graph Laplacian, sparse apply |
 | `spectrum` | Lanczos iteration, level-spacing statistics, spectral classification |
-| `window` | `PentagonWindow`, `penrose_patch()`, exact diffraction patterns |
+| `window` | `PentagonWindow`, `penrose_patch()` (single-window quasilattice), its diffraction |
+| `p3`, `layered` | Penrose P3 patches, edges, inflation, phasons, Bragg amplitudes |
+| `exact` | `PhiInt` — arithmetic in ℤ[φ] |
+| `substitution`, `anyon` | Inflation matrix; Fibonacci fusion, F/R matrices, pentagon check |
 
 ## Scientific background
 
-- **Cut-and-project**: A₄ lattice points in the sum-zero hyperplane of ℝ⁵ project to a Penrose P3 rhomb tiling when filtered by a pentagonal acceptance window.
-- **Graph Laplacian spectrum**: The Penrose tiling's Laplacian has a Cantor-set spectrum — eigenvalues cluster into a fractal hierarchy of gaps. Level-spacing statistics classify the spectral type: Poisson (⟨r⟩≈0.386, localized), intermediate (0.44–0.50, critical), or GOE (⟨r⟩≈0.536, extended).
-- **Diffraction**: The diffraction pattern of a model set is supported on the projection of the reciprocal lattice module. Peak intensities are |Ŵ(k⊥)|² where Ŵ is the Fourier transform of the acceptance window. The closed-form polygon FT is exact — no numerical integration.
+- **Cut-and-project**: Z⁵ points with index Σn mod 5 = γ ∈ {1,2,3,4} whose internal projection lies in window V_γ (shifted slightly off the singular position) are the vertices of a Penrose P3 rhomb tiling.
+- **Graph Laplacian spectrum**: The Penrose Laplacian has highly degenerate, locally supported eigenstates and fractal-looking wavefunctions. The fine structure of its spectrum in the infinite-volume limit is not something this crate establishes.
+- **Diffraction**: The diffraction of a model set is supported on the projection of the reciprocal lattice. Amplitudes are Fourier transforms of the windows; the polygon transform is closed-form, no numerical integration.
 
 ## Research frontier
 
 This crate provides computational infrastructure for:
 
-- **Quasicrystal spectral theory**: eigenvalue statistics, gap labeling, integrated density of states
+- **Quasicrystal spectral theory**: eigenvalue statistics and integrated density of states
 - **Phason dynamics**: diffusion in the internal space as a model for aperiodic structural transitions
 - **Aperiodic tensor networks**: sparse tensor contraction on non-periodic index sets
 - **Cut-and-project generalization**: the same framework applies to any model set ( Ammann-Beenker, shield, etc.)

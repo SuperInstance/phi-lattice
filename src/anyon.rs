@@ -26,11 +26,6 @@
 //!
 //! - d_τ = φ, the same ratio governing Penrose tile frequencies
 //! - The fusion path Hilbert space is a Fibonacci chain (1D quasicrystal)
-//! - The Temperley-Lieb algebra at q = e^(iπ/5) underlies both the
-//!   Fibonacci anyon braiding and the Penrose tiling's matching rules
-//! - The pentagon equation (consistency of F-symbols) is the same
-//!   coherence condition that appears in the associativity of the
-//!   cut-and-project construction
 //!
 //! ## Braiding
 //!
@@ -148,9 +143,9 @@ pub fn fusion_multiplicity(a: FibonacciAnyon, b: FibonacciAnyon, c: FibonacciAny
 /// same result.
 ///
 /// The entries are:
-/// - F[0][0] = φ⁻¹ = φ − 1 ≈ 0.618
-/// - F[0][1] = F[1][0] = φ^(−1/2) ≈ 0.786
-/// - F[1][1] = −φ⁻¹ ≈ −0.618
+/// - `F[0][0]` = φ⁻¹ = φ − 1 ≈ 0.618
+/// - `F[0][1] = F[1][0]` = φ^(−1/2) ≈ 0.786
+/// - `F[1][1]` = −φ⁻¹ ≈ −0.618
 pub fn f_matrix() -> [[f64; 2]; 2] {
     let inv_phi = 1.0 / PHI;
     let inv_sqrt_phi = 1.0 / PHI.sqrt();
@@ -179,48 +174,57 @@ pub fn r_matrix() -> [(f64, f64); 2] {
 
 /// Verify the pentagon equation for the Fibonacci F-matrix.
 ///
-/// For the Fibonacci category, the pentagon equation reduces to the
-/// requirement that the F-matrix be an involution:
+/// Returns the largest violation over all labellings. Should be below
+/// 1e-12. See [`pentagon_deviation_of`].
+pub fn pentagon_deviation() -> f64 {
+    pentagon_deviation_of(f_matrix())
+}
+
+/// Largest violation of the pentagon equation for a candidate F^{τττ}_τ.
+///
+/// All other F-symbols are 1 when the fusion rules allow them and 0
+/// otherwise. The equation checked, for every labelling a…e, k, l, is
 ///
 /// ```text
-/// F · F = I
+/// F(xcd;e)_{yw} F(abw;e)_{xz} = Σ_h F(abc;y)_{xh} F(ahd;e)_{yz} F(bcd;z)_{hw}
 /// ```
 ///
-/// This follows from the pentagon equation because the only nontrivial
-/// F-symbol is F^{τττ}_τ (all other F-symbols involve the vacuum and
-/// are trivially 1). The pentagon with all indices τ then requires
-/// F² = I, which the golden-ratio F-matrix satisfies exactly.
-///
-/// Returns the maximum absolute deviation from the identity across
-/// all matrix elements. Should be < 1e-12 for a valid F-matrix.
-///
-/// ## Derivation
-///
-/// With a = b = c = d = τ, the general pentagon
-///   (F^{abc}_d)_{ef} = Σ_g (F^{abg}_d)_{ec} (F^{agc}_d)_{bf} (F^{bc}_f)_{ga}
-/// collapses because:
-/// - g = 1 terms vanish (F-symbols with vacuum indices are δ-functions)
-/// - g = τ gives (F^{τττ}_τ)_{eτ} (F^{τττ}_τ)_{τf} (F^{τττ}_τ)_{ττ}
-///   = Σ_m F_{em} F_{mf} = (F²)_{ef}
-/// - LHS is F_{ef}
-///
-/// So the pentagon gives F = F², i.e. F is a projector. Combined with
-/// unitarity (F · F† = I), this gives F = F⁻¹, i.e. F² = I.
-pub fn pentagon_deviation() -> f64 {
-    let f = f_matrix();
-    let mut max_dev = 0.0f64;
-    for i in 0..2 {
-        for j in 0..2 {
-            let mut product = 0.0f64;
-            for (k, &fkj) in f[i].iter().enumerate() {
-                product += f[k][j] * fkj;
-            }
-            let expected = if i == j { 1.0 } else { 0.0 };
-            let dev = (product - expected).abs();
-            if dev > max_dev {
-                max_dev = dev;
-            }
+/// Note that F² = I alone is not enough: every reflection satisfies it.
+pub fn pentagon_deviation_of(f: [[f64; 2]; 2]) -> f64 {
+    // Labels: 0 = vacuum, 1 = τ.
+    let ok = |a: usize, b: usize, c: usize| {
+        fusion_multiplicity(
+            FibonacciAnyon::ALL[a],
+            FibonacciAnyon::ALL[b],
+            FibonacciAnyon::ALL[c],
+        ) == 1
+    };
+    // F^{abc}_d from (a×b→e, e×c→d) to (b×c→g, a×g→d).
+    let sym = |a: usize, b: usize, c: usize, d: usize, e: usize, g: usize| -> f64 {
+        if !(ok(a, b, e) && ok(e, c, d) && ok(b, c, g) && ok(a, g, d)) {
+            0.0
+        } else if a == 1 && b == 1 && c == 1 && d == 1 {
+            f[e][g]
+        } else {
+            1.0
         }
+    };
+
+    let mut max_dev = 0.0f64;
+    // Nine labels, two values each: fuse (((a b) c) d) into e.
+    for bits in 0..1usize << 9 {
+        let [a, b, c, d, e, x, y, z, w]: [usize; 9] = std::array::from_fn(|i| (bits >> i) & 1);
+        // Start tree: a×b=x, x×c=y, y×d=e. End tree: c×d=w, b×w=z, a×z=e.
+        let start = ok(a, b, x) && ok(x, c, y) && ok(y, d, e);
+        let end = ok(c, d, w) && ok(b, w, z) && ok(a, z, e);
+        if !(start && end) {
+            continue;
+        }
+        let short = sym(x, c, d, e, y, w) * sym(a, b, w, e, x, z);
+        let long: f64 = (0..2)
+            .map(|h| sym(a, b, c, y, x, h) * sym(a, h, d, e, y, z) * sym(b, c, d, z, h, w))
+            .sum();
+        max_dev = max_dev.max((short - long).abs());
     }
     max_dev
 }
@@ -332,6 +336,15 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn pentagon_rejects_other_involutions() {
+        assert!(pentagon_deviation() < 1e-12);
+        // Both square to the identity; neither solves the pentagon.
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        assert!(pentagon_deviation_of([[h, h], [h, -h]]) > 0.1);
+        assert!(pentagon_deviation_of([[1.0, 0.0], [0.0, 1.0]]) > 0.1);
     }
 
     #[test]

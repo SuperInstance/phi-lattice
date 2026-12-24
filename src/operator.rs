@@ -25,8 +25,8 @@
 //!   where h is the isoperimetric (Cheeger) constant of G.
 //!
 //! For a Penrose tiling graph, λ₁ > 0 (the graph is connected) and
-//! the full spectrum is a finite-size approximation to the Cantor-set
-//! spectrum of the infinite tiling.
+//! the full spectrum is a finite-size approximation to the spectrum of
+//! the infinite tiling.
 //!
 //! ## References
 //!
@@ -111,7 +111,10 @@ impl LatticeOperator {
     /// the other (± simple root). The resulting operator has entries
     /// 1.0 for each edge.
     pub fn adjacency(field: &LatticeField<impl std::fmt::Debug>) -> Self {
-        let coords: Vec<LatticeCoord> = field.coords().cloned().collect();
+        // Sorted, so that indices (and seeded Lanczos runs) do not depend
+        // on hash-map iteration order.
+        let mut coords: Vec<LatticeCoord> = field.coords().cloned().collect();
+        coords.sort_by_key(|c| c.as_array());
         let index: HashMap<LatticeCoord, usize> =
             coords.iter().enumerate().map(|(i, c)| (*c, i)).collect();
 
@@ -206,9 +209,14 @@ impl LatticeOperator {
         &self.coords
     }
 
-    /// Degree of coordinate at index i.
+    /// Degree of coordinate at index i: the total weight of its
+    /// off-diagonal entries (the same for an adjacency and its Laplacian).
     pub fn degree(&self, i: usize) -> f64 {
-        self.rows[i].iter().map(|&(_, w)| w.abs()).sum()
+        self.rows[i]
+            .iter()
+            .filter(|&&(j, _)| j != i)
+            .map(|&(_, w)| w.abs())
+            .sum()
     }
 
     /// Iterate non-zero entries: (row, col, weight).
@@ -315,6 +323,22 @@ mod tests {
             // L * 1 = 0, so every value should be 0.
             assert!(v.abs() < 1e-12, "L*1 should be zero at {:?}", c.as_array());
         }
+    }
+
+    #[test]
+    fn laplacian_degree_equals_adjacency_degree() {
+        let adj = LatticeOperator::adjacency(&ball_field(2));
+        let lap = LatticeOperator::laplacian(&adj);
+        for i in 0..adj.size() {
+            assert_eq!(lap.degree(i), adj.degree(i));
+        }
+    }
+
+    #[test]
+    fn adjacency_order_is_deterministic() {
+        let a = LatticeOperator::adjacency(&ball_field(3));
+        let b = LatticeOperator::adjacency(&ball_field(3));
+        assert_eq!(a.coordinates(), b.coordinates());
     }
 
     #[test]

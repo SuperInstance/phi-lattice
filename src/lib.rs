@@ -10,8 +10,7 @@
 //! index set: `(usize, usize)` on a grid. Convolution theorems, FFT,
 //! and Bloch's theorem all rest on that periodicity. A quasicrystal
 //! has none. The Penrose tiling's adjacency structure is aperiodic,
-//! its Laplacian spectrum is a Cantor set, and there is no momentum
-//! space.
+//! and there is no Bloch momentum to label its eigenstates.
 //!
 //! phi-lattice embraces the aperiodicity instead of fighting it:
 //!
@@ -38,7 +37,7 @@
 //! | [`p3`] | `Z5Coord`, `penrose_patch_p3()`, `p3_edges()` — true Penrose P3 generation |
 //! | [`spectrum`] | Lanczos iteration, level-spacing statistics, spectral classification |
 //! | [`substitution`] | `TileCounts`, `SubstitutionMatrix` — inflation algebra |
-//! | [`window`] | `PentagonWindow`, `penrose_patch()`, diffraction patterns |
+//! | [`window`] | `PentagonWindow`, `penrose_patch()` (single-window quasilattice), diffraction |
 //!
 //! ## Quick start
 //!
@@ -48,7 +47,8 @@
 //! use phi_lattice::operator::LatticeOperator;
 //! use phi_lattice::window::{PentagonWindow, penrose_patch};
 //!
-//! // Generate a Penrose tiling patch by cut-and-project
+//! // A pentagonal quasilattice patch: one window on the sum-zero lattice.
+//! // (For the Penrose P3 tiling use `p3::penrose_patch_p3`.)
 //! let window = PentagonWindow::unit();
 //! let patch = penrose_patch(&window, 5);
 //! assert!(!patch.is_empty());
@@ -82,7 +82,7 @@ pub mod window;
 // Convenience re-exports.
 pub use anyon::{
     f_matrix, fuse, fusion_multiplicity, fusion_paths_to_tau, fusion_paths_to_vacuum,
-    pentagon_deviation, r_matrix, total_quantum_dimension, FibonacciAnyon,
+    pentagon_deviation, pentagon_deviation_of, r_matrix, total_quantum_dimension, FibonacciAnyon,
 };
 pub use coord::{
     FracInternal, InternalCoord, InternalProjection, LatticeCoord, PhysicalCoord,
@@ -93,9 +93,9 @@ pub use field::LatticeField;
 pub use layered::{Layer, LayeredWindow, Pentagon};
 pub use operator::LatticeOperator;
 pub use p3::{
-    deflate_window, inflate_field_p3, inflate_patch_p3, p3_edges, penrose_patch_p3,
-    phason_patch_p3, phason_structure_factor, phason_wave, substitution_flow_p3, uniform_strain,
-    Z5Coord, Z5Field,
+    bragg_amplitude, bragg_wavevector, deflate_window, inflate_field_p3, inflate_patch_p3,
+    p3_edges, penrose_patch_p3, phason_patch_p3, phason_structure_factor, phason_wave,
+    substitution_flow_p3, uniform_strain, Z5Coord, Z5Field,
 };
 pub use spectrum::{level_spacing, LevelSpacing, SpectralClass};
 pub use substitution::{SubstitutionMatrix, TileCounts, TileType};

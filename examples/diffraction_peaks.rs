@@ -1,128 +1,78 @@
 //! Diffraction pattern of the Penrose P3 tiling.
 //!
-//! Computes the exact diffraction intensities |W(k)|^2 for every
-//! reciprocal-lattice index h in [-3,3]^5 (16 807 points), filters to
-//! the significant peaks, and renders an SVG heat-map of internal
-//! (k-) space.
-//!
-//! The pattern shows the hallmark 10-fold symmetry of the Penrose
-//! tiling: every peak at k has 9 partners related by rotations of
-//! 2 pi / 10 and reflections. Peak intensities follow the golden-ratio
-//! hierarchy — the window Fourier transform decays according to the
-//! geometry of the pentagon.
+//! Evaluates the closed-form Bragg amplitude for every index h in
+//! [-3,3]^5 (one per reflection), keeps the strong peaks near the origin,
+//! and draws them at their physical wavevectors k∥.
 //!
 //! Run with:
 //! ```bash
-//! cargo run --example diffraction_peaks
+//! cargo run --release --example diffraction_peaks
 //! ```
 
-use phi_lattice::window::{conjugate_wavevector, diffraction_pattern, PentagonWindow};
+use phi_lattice::layered::LayeredWindow;
+use phi_lattice::p3::{bragg_amplitude, bragg_wavevector};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+/// Largest |k∥| drawn.
+const K_MAX: f64 = 16.0;
+
 fn main() {
-    let window = PentagonWindow::unit();
+    let window = LayeredWindow::penrose();
 
-    // ── Enumerate reciprocal lattice points ─────────────────────────────
-    // All h in [-3, 3]^5 with sum h_i = 0 (the sum-zero constraint is
-    // what makes it a valid A4 reciprocal-lattice index). 7^5 = 16 807
-    // raw, filtered to sum-zero gives the true reciprocal module.
-    let mut h_list: Vec<[i32; 5]> = Vec::new();
-    for a in -3..=3 {
-        for b in -3..=3 {
-            for c in -3..=3 {
-                for d in -3..=3 {
-                    let e = -(a + b + c + d);
-                    if (-3..=3).contains(&e) {
-                        h_list.push([a, b, c, d, e]);
-                    }
-                }
-            }
-        }
+    // h and h + (1,1,1,1,1) are the same reflection; keep one of each.
+    let mut reflections = BTreeSet::new();
+    for code in 0..7i32.pow(5) {
+        let h: [i32; 5] = std::array::from_fn(|i| code / 7i32.pow(i as u32) % 7 - 3);
+        reflections.insert(h.map(|v| v - h[4]));
     }
-    println!("Reciprocal lattice points (sum-zero): {}", h_list.len());
+    println!("Reflections examined: {}", reflections.len());
 
-    // ── Compute diffraction intensities ─────────────────────────────────
-    let pattern = diffraction_pattern(&window, &h_list);
-    let max_intensity = pattern.iter().map(|&(_, i, _)| i).fold(0.0f64, f64::max);
-    println!("Max intensity: {:.6}", max_intensity);
-
-    // Filter to significant peaks.
-    let threshold = 0.001 * max_intensity;
-    let mut peaks: Vec<([i32; 5], f64, f64, f64, f64)> = pattern
+    let mut peaks: Vec<([i32; 5], f64, f64, f64, f64)> = reflections
         .iter()
-        .filter(|&&(_, intensity, _)| intensity > threshold)
-        .map(|&(h, intensity, _)| {
-            let (kx, ky) = conjugate_wavevector(&h);
-            (h, intensity, intensity / max_intensity, kx, ky)
+        .filter_map(|&h| {
+            let (kx, ky) = bragg_wavevector(h);
+            if kx.hypot(ky) > K_MAX {
+                return None;
+            }
+            let (re, im) = bragg_amplitude(&window, h);
+            let intensity = re * re + im * im;
+            (intensity > 0.001).then_some((h, intensity, intensity, kx, ky))
         })
         .collect();
-
-    // Sort by intensity descending.
-    peaks.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    peaks.sort_by(|a, b| b.1.total_cmp(&a.1));
+    println!("Peaks with I >= 0.001 and |k| <= {K_MAX}: {}", peaks.len());
 
     println!(
-        "Peaks above {:.4} of max: {}",
-        threshold / max_intensity,
-        peaks.len()
-    );
-
-    // ── Print top 20 peaks ──────────────────────────────────────────────
-    println!("\nTop 20 diffraction peaks:");
-    println!(
-        "{:>3}  {:>22}  {:>12}  {:>12}  {:>8}",
-        "#", "h = (h1,h2,h3,h4,h5)", "kx", "ky", "I/Imax"
+        "\n{:>3}  {:>22}  {:>12}  {:>12}  {:>8}",
+        "#", "h", "kx", "ky", "I/I0"
     );
     println!("{}", "-".repeat(72));
-    for (i, &(h, _, rel, kx, ky)) in peaks.iter().take(20).enumerate() {
+    for (i, &(h, intensity, _, kx, ky)) in peaks.iter().take(21).enumerate() {
         println!(
-            "{:>3}  ({:>2},{:>2},{:>2},{:>2},{:>2})  {:>12.6}  {:>12.6}  {:>8.6}",
+            "{:>3}  {:>22}  {kx:>12.6}  {ky:>12.6}  {intensity:>8.6}",
             i + 1,
-            h[0],
-            h[1],
-            h[2],
-            h[3],
-            h[4],
-            kx,
-            ky,
-            rel
+            format!("{h:?}")
         );
     }
 
     // ── 10-fold symmetry check ──────────────────────────────────────────
-    println!("\n10-fold symmetry analysis:");
-    let cos_36 = (std::f64::consts::PI / 5.0).cos();
-    let sin_36 = (std::f64::consts::PI / 5.0).sin();
-    let mut symmetric = 0usize;
-    let mut total_checked = 0usize;
-    for &(_, _, rel, kx, ky) in &peaks {
-        if rel < 0.01 {
-            continue;
-        }
-        total_checked += 1;
-        // Rotate by 36 degrees (one-tenth of full circle) and look for a
-        // match.
-        let rx = kx * cos_36 - ky * sin_36;
-        let ry = kx * sin_36 + ky * cos_36;
-        let found = peaks.iter().any(|&(_, _, r2, kx2, ky2)| {
-            r2 >= rel * 0.5 && (kx2 - rx).abs() < 0.01 && (ky2 - ry).abs() < 0.01
-        });
-        if found {
-            symmetric += 1;
-        }
-    }
+    let (sin, cos) = (std::f64::consts::PI / 5.0).sin_cos();
+    let strong: Vec<_> = peaks.iter().filter(|p| p.1 >= 0.01).collect();
+    let partnered = strong
+        .iter()
+        .filter(|&&&(_, i1, _, kx, ky)| {
+            let (rx, ry) = (kx * cos - ky * sin, kx * sin + ky * cos);
+            peaks
+                .iter()
+                .any(|&(_, i2, _, x, y)| (x - rx).hypot(y - ry) < 1e-6 && (i2 - i1).abs() < 0.01)
+        })
+        .count();
     println!(
-        "  Peaks with a 36-degree rotation partner (I >= 1%): {}/{}",
-        symmetric, total_checked
+        "\nPeaks (I >= 0.01) with an equal partner after a 36-degree turn: {partnered}/{}",
+        strong.len()
     );
-    println!("  -> The k-space pattern exhibits 10-fold dihedral symmetry D10");
 
-    // ── Golden-ratio ring spacing ───────────────────────────────────────
-    println!("\nGolden-ratio hierarchy:");
-    println!("  phi = {:.6}", std::f64::consts::GOLDEN_RATIO);
-    println!("  Peak intensities follow |W(k)|^2 — the pentagon window FT");
-    println!("  decays with golden-ratio scaling between ring hierarchies.");
-
-    // ── Generate SVG ────────────────────────────────────────────────────
     let svg = render_svg(&peaks);
     std::fs::create_dir_all("assets").expect("failed to create assets dir");
     std::fs::write("assets/diffraction_peaks.svg", &svg).expect("failed to write SVG");
@@ -158,7 +108,7 @@ fn render_svg(peaks: &[([i32; 5], f64, f64, f64, f64)]) -> String {
     );
     let _ = writeln!(
         svg,
-        r##"  <text x="{cx:.0}" y="30" text-anchor="middle" fill="#ccc" font-family="monospace" font-size="16">Penrose P3 Diffraction — |W(k)|^2</text>"##,
+        r##"  <text x="{cx:.0}" y="30" text-anchor="middle" fill="#ccc" font-family="monospace" font-size="16">Penrose P3 diffraction — intensity at k</text>"##,
     );
 
     // Draw faint 10-fold symmetry guides.

@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - unreleased
+
+### Fixed
+
+- **`LayeredWindow::penrose()` did not give the Penrose tiling.** Its windows
+  were P, φP, φ²P, φ³P. They are now V₁ = P, V₂ = −φP, V₃ = φP, V₄ = −P with a
+  small generic offset. Vertex sets change.
+- `deflate_window` / `inflate_patch_p3` now produce the composed Penrose
+  tiling (the windows are permuted between layers, not just shrunk).
+- `diffraction_pattern` evaluated the window transform without the 4π/5 factor
+  of the reciprocal lattice, so intensities were wrong.
+- `PhiInt::cmp_exact` returned the wrong order when |a/b| lay between 1.6 and φ.
+- `lanczos` produced spurious repeated eigenvalues (no reorthogonalisation) and
+  `adjacency` numbered vertices in hash order, so results varied between runs.
+- `LatticeOperator::degree` returned twice the degree on a Laplacian.
+- `pentagon_deviation` checked F² = I, which is not the pentagon equation.
+- The examples used the single-window A₄ set and called it Penrose.
+
+### Added
+
+- `LayeredWindow::offset`, `GENERIC_OFFSET` (breaks struct-literal construction)
+- `bragg_amplitude`, `bragg_wavevector`, `pentagon_deviation_of`
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

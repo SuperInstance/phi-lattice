@@ -117,8 +117,8 @@
 
 <h1>φ-lattice Playground</h1>
 <p class="subtitle">
-  Interactive cut-and-project construction of <strong>Penrose P3 tilings</strong> from the A₄ lattice —
-  powered by <a href="https://github.com/SuperInstance/phi-lattice">phi-lattice</a> v0.2.0.
+  Interactive cut-and-project construction of <strong>Penrose P3 tilings</strong> from the ℤ⁵ lattice —
+  powered by <a href="https://github.com/SuperInstance/phi-lattice">phi-lattice</a>.
   All math runs in your browser via vanilla JavaScript. No servers, no WASM, no build step.
 </p>
 
@@ -161,7 +161,7 @@
 <div class="grid">
   <div class="panel">
     <div class="panel-header">
-      <h3>Penrose P3 Tiling (A₄ cut-and-project)</h3>
+      <h3>Penrose P3 Tiling (ℤ⁵ cut-and-project)</h3>
       <span class="badge">quasicrystal</span>
     </div>
     <div class="panel-body">
@@ -171,7 +171,7 @@
   </div>
   <div class="panel">
     <div class="panel-header">
-      <h3 id="rightPanelTitle">Diffraction Pattern |Ŵ(k⊥)|²</h3>
+      <h3 id="rightPanelTitle">Diffraction Pattern |F(k∥)|²</h3>
       <span class="badge" style="background:#e74c3c;">reciprocal space</span>
     </div>
     <div class="panel-body">
@@ -204,9 +204,9 @@
   <p>
     The <strong>left panel</strong> shows a patch of Penrose P3 tiling — a quasiperiodic arrangement of
     thin and thick rhombi that never repeats but has perfect long-range order. It was constructed by
-    the <em>cut-and-project method</em>: take the A₄ root lattice in 5D space ℤ⁵, keep only the points whose
-    projection onto the 2D "internal space" falls inside a pentagonal window, and project those points
-    onto the 2D "physical space."
+    the <em>cut-and-project method</em>: take the points n of ℤ⁵ with layer γ = Σn mod 5 ∈ {1,2,3,4},
+    keep those whose projection onto the 2D "internal space" falls inside the pentagonal window of
+    that layer (P, −φP, φP or −P), and project them onto the 2D "physical space."
   </p>
 
   <div class="formula">
@@ -215,11 +215,10 @@
   </div>
 
   <p>
-    The <strong>right panel</strong> shows the <em>diffraction pattern</em> — the Fourier transform of the
-    acceptance window evaluated at the conjugate wavevector k⊥. Each dot is a Bragg peak.
+    The <strong>right panel</strong> shows the <em>diffraction pattern</em>: each dot is a Bragg peak at
+    its physical wavevector, with intensity from the Fourier transforms of the four windows.
     The pattern has <strong>10-fold rotational symmetry</strong> — something that is
-    <em>impossible</em> in any periodic crystal (crystallographic restriction theorem) but arises
-    naturally here from the golden-ratio geometry of A₄.
+    <em>impossible</em> in any periodic crystal (crystallographic restriction theorem).
   </p>
 
   <table class="comparison-table">
@@ -228,7 +227,7 @@
     <tr><td>Periodicity</td><td>Periodic</td><td class="highlight">Quasiperiodic (never repeats)</td></tr>
     <tr><td>Diffraction</td><td>4-fold lattice of peaks</td><td class="highlight">10-fold starburst, self-similar</td></tr>
     <tr><td>Tile types</td><td>1 (square)</td><td class="highlight">2 (thin + thick rhombus)</td></tr>
-    <tr><td>Internal space</td><td>Point (trivial)</td><td class="highlight">2D pentagon window</td></tr>
+    <tr><td>Internal space</td><td>Point (trivial)</td><td class="highlight">four 2D pentagon windows</td></tr>
     <tr><td>Coordinates</td><td>ℤ²</td><td class="highlight">ℤ[φ] (golden-ratio integers)</td></tr>
   </table>
 </div>
@@ -242,10 +241,8 @@
     spurious ghost.
   </p>
   <p>
-    <strong>Spectral theory:</strong> The Laplacian on a Penrose tiling has eigenvalues in a
-    Cantor-set-like spectrum — neither the extended states of a periodic system (Gaussian orthogonal
-    ensemble statistics, ⟨r⟩ ≈ 0.536) nor the localized states of a disordered one (Poisson,
-    ⟨r⟩ ≈ 0.386), but something in between. This "critical" regime is unique to quasicrystals.
+    <strong>Spectral theory:</strong> The Laplacian on a Penrose tiling has exactly degenerate,
+    locally supported eigenstates and intricate wavefunctions unlike those of a periodic lattice.
   </p>
   <p>
     <strong>Crystallography:</strong> Dan Shechtman won the 2011 Nobel Prize in Chemistry for discovering
@@ -259,7 +256,7 @@
   <p>
     <a href="https://github.com/SuperInstance/phi-lattice">github.com/SuperInstance/phi-lattice</a> ·
     <a href="https://crates.io/crates/phi-lattice">crates.io/crates/phi-lattice</a> ·
-    Built with the phi-lattice Rust crate v0.2.0
+    Built with the phi-lattice Rust crate
   </p>
 </div>
 
@@ -289,11 +286,15 @@ function internalProjection(v) {
   return [x, y];
 }
 
-// --- Pentagon window ---
-function pentagonVertices(radius) {
+// --- Pentagon windows: V1 = P, V2 = -phi P, V3 = phi P, V4 = -P ---
+const WINDOWS = [[1, 0], [PHI, Math.PI], [PHI, 0], [1, Math.PI]];
+// Generic shift so that no lattice point sits on a window boundary.
+const OFFSET = [1.414213e-4, 1.732051e-4];
+
+function pentagonVertices(radius, rotation = 0) {
   const verts = [];
   for (let i = 0; i < 5; i++) {
-    const angle = 2 * Math.PI * i / 5;
+    const angle = 2 * Math.PI * i / 5 + rotation;
     verts.push([radius * Math.cos(angle), radius * Math.sin(angle)]);
   }
   return verts;
@@ -312,99 +313,102 @@ function pointInPolygon(x, y, verts) {
   return crossings % 2 === 1;
 }
 
-function windowAccepts(internal, radius) {
-  const verts = pentagonVertices(radius);
-  return pointInPolygon(internal[0], internal[1], verts);
+function windowAccepts(internal, gamma) {
+  const [radius, rotation] = WINDOWS[gamma - 1];
+  return pointInPolygon(internal[0] - OFFSET[0], internal[1] - OFFSET[1],
+                        pentagonVertices(radius, rotation));
 }
 
-// --- Penrose patch generation (cut-and-project) ---
-function penrosePatch(radius, windowRadius) {
+// --- Penrose P3 patch: each n in Z^5 up to (1,1,1,1,1), layer 1..4 ---
+function penrosePatch(radius) {
   const accepted = [];
-  for (let n1 = -radius; n1 <= radius; n1++) {
-    for (let n2 = -radius; n2 <= radius; n2++) {
-      for (let n3 = -radius; n3 <= radius; n3++) {
-        for (let n4 = -radius; n4 <= radius; n4++) {
-          const v = [n1, n2 - n1, n3 - n2, n4 - n3, -n4];
-          const internal = internalProjection(v);
-          if (windowAccepts(internal, windowRadius)) {
-            const physical = physicalProjection(v);
-            accepted.push({ v, physical, internal });
-          }
-        }
-      }
+  const seen = new Set();
+  const side = 2 * radius + 1;
+  for (let code = 0; code < side ** 5; code++) {
+    let c = code;
+    const n = [0, 0, 0, 0, 0].map(() => { const d = c % side - radius; c = Math.floor(c / side); return d; });
+    const sum = n.reduce((a, b) => a + b, 0);
+    const gamma = ((sum % 5) + 5) % 5;
+    if (gamma === 0) continue;
+    const v = n.map(x => x - (sum - gamma) / 5);
+    const key = v.join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const internal = internalProjection(v);
+    if (windowAccepts(internal, gamma)) {
+      accepted.push({ v, gamma, physical: physicalProjection(v), internal });
     }
   }
   return accepted;
 }
 
-// --- Nearest-neighbor edges ---
-function buildEdges(points, threshold) {
+// --- Tiling edges: vertices whose indices differ by one unit vector ---
+function buildEdges(points) {
+  const index = new Map(points.map((p, i) => [p.v.join(','), i]));
   const edges = [];
-  const n = points.length;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const dx = points[i].physical[0] - points[j].physical[0];
-      const dy = points[i].physical[1] - points[j].physical[1];
-      const d = Math.sqrt(dx*dx + dy*dy);
-      if (d < threshold) edges.push([i, j]);
+  points.forEach((p, i) => {
+    for (let k = 0; k < 5; k++) {
+      const next = p.v.slice();
+      next[k] += 1;
+      const j = index.get(next.join(','));
+      if (j !== undefined) edges.push([i, j]);
     }
-  }
+  });
   return edges;
 }
 
-// --- Pentagon window Fourier transform (matches Rust window.rs) ---
+// --- Pentagon Fourier transform, integral of exp(ik.y) (as window.rs) ---
 function windowFourierTransform(kx, ky, radius) {
   const kSq = kx*kx + ky*ky;
+  if (kSq < 1e-30) return [2.5 * radius * radius * Math.sin(2 * Math.PI / 5), 0];
   const verts = pentagonVertices(radius);
-
-  // Polygon area for k=0
-  if (kSq < 1e-30) {
-    let area = 0;
-    for (let i = 0; i < 5; i++) {
-      const [x1, y1] = verts[i];
-      const [x2, y2] = verts[(i+1)%5];
-      area += x1*y2 - x2*y1;
-    }
-    return [Math.abs(area) / 2, 0];
-  }
-
   let re = 0, im = 0;
   for (let i = 0; i < 5; i++) {
     const [x1, y1] = verts[i];
     const [x2, y2] = verts[(i+1)%5];
     const dx = x2 - x1, dy = y2 - y1;
-    const kDotD = kx*dx + ky*dy;
-    if (Math.abs(kDotD) < 1e-30) continue;
-    const kCrossD = kx*dy - ky*dx;
-    const phase1 = kx*x1 + ky*y1;
-    const phase2 = kx*x2 + ky*y2;
-    const factor = kCrossD / kDotD / kSq;
-    re += factor * (Math.cos(phase2) - Math.cos(phase1));
-    im += factor * (Math.sin(phase2) - Math.sin(phase1));
+    const half = (kx*dx + ky*dy) / 2;
+    const sinc = Math.abs(half) < 1e-15 ? 1 : Math.sin(half) / half;
+    const phase = kx * (x1 + x2) / 2 + ky * (y1 + y2) / 2;
+    const factor = (kx*dy - ky*dx) * sinc / kSq;
+    re += factor * Math.sin(phase);
+    im -= factor * Math.cos(phase);
   }
   return [re, im];
 }
 
-function diffractionIntensity(kx, ky, radius) {
-  const [re, im] = windowFourierTransform(kx, ky, radius);
-  return re*re + im*im;
+// --- Bragg reflection h: physical wavevector and intensity (as p3.rs) ---
+function braggPeak(h) {
+  const scale = 4 * Math.PI / 5;
+  const [kx, ky] = physicalProjection(h).map(v => scale * v);
+  const [qx, qy] = internalProjection(h).map(v => scale * v);
+  const total = h.reduce((a, b) => a + b, 0);
+  let re = 0, im = 0, area = 0;
+  WINDOWS.forEach(([radius, rotation], i) => {
+    const c = Math.cos(rotation), s = Math.sin(rotation);
+    const [fre, fim] = windowFourierTransform(-qx*c - qy*s, qx*s - qy*c, radius);
+    const phase = -2 * Math.PI * ((((i + 1) * total) % 5 + 5) % 5) / 5
+                  - (qx * OFFSET[0] + qy * OFFSET[1]);
+    re += fre * Math.cos(phase) - fim * Math.sin(phase);
+    im += fre * Math.sin(phase) + fim * Math.cos(phase);
+    area += 2.5 * radius * radius * Math.sin(2 * Math.PI / 5);
+  });
+  return { h, kx, ky, intensity: (re*re + im*im) / (area*area) };
 }
 
-// --- Generate h-vectors for diffraction ---
-function generateHVectors(range) {
-  const hList = [];
-  for (let a = -range; a <= range; a++)
-    for (let b = -range; b <= range; b++)
-      for (let c = -range; c <= range; c++)
-        for (let d = -range; d <= range; d++)
-          for (let e = -range; e <= range; e++) {
-            if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0) continue;
-            // Skip vectors with sum not congruent to 0 mod 5 (A4 constraint)
-            const sum = a + b + c + d + e;
-            if (sum % 5 !== 0) continue;
-            hList.push([a, b, c, d, e]);
-          }
-  return hList;
+// h and h + (1,1,1,1,1) are the same reflection.
+function braggPeaks(range) {
+  const peaks = new Map();
+  const side = 2 * range + 1;
+  for (let code = 0; code < side ** 5; code++) {
+    let c = code;
+    const h = [0, 0, 0, 0, 0].map(() => { const d = c % side - range; c = Math.floor(c / side); return d; });
+    const key = h.map(v => v - h[4]).join(',');
+    if (peaks.has(key)) continue;
+    const peak = braggPeak(h.map(v => v - h[4]));
+    peaks.set(key, peak);
+  }
+  return [...peaks.values()].filter(p => p.intensity > 0.001 && Math.hypot(p.kx, p.ky) <= 16);
 }
 
 // --- State ---
@@ -442,26 +446,9 @@ function draw() {
 }
 
 function computePatch() {
-  state.points = penrosePatch(state.radius, 1.0);
-  // Nearest neighbor threshold: smallest non-zero distance
-  let minDist = Infinity;
-  for (let i = 0; i < Math.min(state.points.length, 50); i++) {
-    for (let j = i+1; j < Math.min(state.points.length, 50); j++) {
-      const dx = state.points[i].physical[0] - state.points[j].physical[0];
-      const dy = state.points[i].physical[1] - state.points[j].physical[1];
-      const d = Math.sqrt(dx*dx + dy*dy);
-      if (d > 0.01 && d < minDist) minDist = d;
-    }
-  }
-  state.edges = buildEdges(state.points, minDist * 1.05);
-
-  // Diffraction peaks
-  const hList = generateHVectors(state.hRange);
-  state.peaks = hList.map(h => {
-    const [kx, ky] = internalProjection(h);
-    const intensity = diffractionIntensity(kx, ky, 1.0);
-    return { h, kx, ky, intensity };
-  }).filter(p => p.intensity > 0.001);
+  state.points = penrosePatch(state.radius);
+  state.edges = buildEdges(state.points);
+  state.peaks = braggPeaks(state.hRange);
 }
 
 function drawPenrose() {
@@ -489,20 +476,16 @@ function drawPenrose() {
 
   // Draw window in internal view
   if (state.view !== 'physical' && state.showWindow) {
-    const verts = pentagonVertices(1.0);
-    ctx.beginPath();
-    const [sx, sy] = toScreen(verts[0][0], verts[0][1]);
-    ctx.moveTo(sx, sy);
-    for (let i = 1; i < 5; i++) {
-      const [px, py] = toScreen(verts[i][0], verts[i][1]);
-      ctx.lineTo(px, py);
+    for (const [radius, rotation] of WINDOWS) {
+      const verts = pentagonVertices(radius, rotation);
+      ctx.beginPath();
+      ctx.moveTo(...toScreen(...verts[0]));
+      for (let i = 1; i < 5; i++) ctx.lineTo(...toScreen(...verts[i]));
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(212, 160, 23, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
     }
-    ctx.closePath();
-    ctx.strokeStyle = 'rgba(212, 160, 23, 0.5)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(212, 160, 23, 0.05)';
-    ctx.fill();
   }
 
   // Draw edges
@@ -531,7 +514,7 @@ function drawPenrose() {
       ctx.arc(sx, sy, isInternal ? 3 : 2, 0, 2 * Math.PI);
       if (isInternal) {
         // Color by acceptance: green inside window, red outside
-        const accepted = windowAccepts(p.internal, 1.0);
+        const accepted = windowAccepts(p.internal, p.gamma);
         ctx.fillStyle = accepted ? 'rgba(46, 204, 113, 0.8)' : 'rgba(231, 76, 60, 0.8)';
       } else {
         ctx.fillStyle = 'rgba(212, 160, 23, 0.8)';
@@ -694,13 +677,6 @@ function drawSquareComparison() {
 
 function updateStats() {
   const el = document.getElementById('stats');
-  const thin = state.edges.filter(([i,j]) => {
-    const dx = state.points[i].physical[0] - state.points[j].physical[0];
-    const dy = state.points[i].physical[1] - state.points[j].physical[1];
-    return Math.sqrt(dx*dx + dy*dy) < 1.0;
-  }).length;
-  const thick = state.edges.length - thin;
-
   el.innerHTML = `
     <div class="stat"><div class="stat-value">${state.points.length}</div><div class="stat-label">Vertices</div></div>
     <div class="stat"><div class="stat-value">${state.edges.length}</div><div class="stat-label">Edges</div></div>

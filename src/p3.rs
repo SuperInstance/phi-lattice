@@ -11,7 +11,7 @@
 //! 2. Compute the layer index γ = (Σ nₖ) mod 5 for each point.
 //! 3. Reject γ = 0 points (singular vertices, measure zero).
 //! 4. Project to the internal plane: x⊥ = π⊥(n) = Σ nₖ ζₖ².
-//! 5. Accept iff x⊥ falls inside pentagon W_γ.
+//! 5. Accept iff x⊥ falls inside pentagon W_γ (see [`crate::layered`]).
 //!
 //! ## Gauge equivalence
 //!
@@ -32,6 +32,7 @@
 //!   Cambridge University Press.
 
 use crate::layered::{Layer, LayeredWindow, Pentagon};
+use crate::window::PentagonWindow;
 
 /// Z⁵ lattice coordinate — no sum constraint (unlike A₄).
 ///
@@ -144,13 +145,13 @@ impl Z5Coord {
 /// ## Returns
 ///
 /// Accepted Z⁵ coordinates with their layer indices, sorted by
-/// internal-space radius (most "central" first).
+/// physical-space radius (most central first). The patch is complete out
+/// to physical radius about 2.5·`radius` − 3.6 and ragged beyond it.
 ///
 /// ## Complexity
 ///
-/// O((2R+1)⁵) candidates, O(1) work per point. The acceptance rate is
-/// roughly 10-15% for small R, decreasing as the pentagon-to-box ratio
-/// shrinks. For R = 4: 59,049 candidates → ~6,000 accepted vertices.
+/// O((2R+1)⁵) candidates, O(1) work per point. For R = 4: 59,049
+/// candidates → 496 vertices.
 pub fn penrose_patch_p3(window: &LayeredWindow, radius: i32) -> Vec<(Z5Coord, Layer)> {
     let mut accepted = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -246,37 +247,29 @@ pub fn p3_edges(patch: &[(Z5Coord, Layer)]) -> (Vec<(usize, usize)>, f64) {
     (edges, 1.0)
 }
 
-/// Shrink a LayeredWindow by the substitution factor 1/φ.
+/// The window of the composed (inflated) tiling.
 ///
-/// This is the window-space implementation of Penrose inflation
-/// (de Bruijn 1981, §8). The inflated tiling is obtained from the same
-/// Z⁵ lattice with acceptance windows scaled by 1/φ. Since 1/φ = φ − 1,
-/// the ℤ[φ] radii transform exactly: R/φ = R·(φ − 1).
+/// Composition is the integer map (Mn)ᵢ = −(nᵢ₊₂ + nᵢ₊₃). It scales
+/// physical space by φ and internal space by −1/φ, and it moves layer γ
+/// to layer 3γ mod 5. So the new window of layer 3γ is −W_γ/φ; the
+/// common offset is unchanged. Radii stay exact in ℤ\[φ\], since
+/// 1/φ = φ − 1.
 ///
-/// The layer-resolved window W_γ = φ^(γ−1)·W₁ becomes W_γ/φ = φ^(γ−2)·W₁.
-/// A point accepted by the shrunken window was necessarily accepted by
-/// the original (the shrunken pentagon is a subset), so the inflated
-/// tiling's vertices form a subset of the original's.
+/// Every new window lies inside the old window of the same layer, so the
+/// vertices of the inflated tiling (edge length φ) are a subset of the
+/// original vertices.
 pub fn deflate_window(window: &LayeredWindow) -> LayeredWindow {
+    let image = |gamma: usize| {
+        let p = &window.pentagons[gamma - 1];
+        Pentagon {
+            radius: p.radius.div_phi(),
+            rotation: (p.rotation + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU),
+        }
+    };
     LayeredWindow {
-        pentagons: [
-            Pentagon {
-                radius: window.pentagons[0].radius.div_phi(),
-                rotation: window.pentagons[0].rotation,
-            },
-            Pentagon {
-                radius: window.pentagons[1].radius.div_phi(),
-                rotation: window.pentagons[1].rotation,
-            },
-            Pentagon {
-                radius: window.pentagons[2].radius.div_phi(),
-                rotation: window.pentagons[2].rotation,
-            },
-            Pentagon {
-                radius: window.pentagons[3].radius.div_phi(),
-                rotation: window.pentagons[3].rotation,
-            },
-        ],
+        // New layers 1, 2, 3, 4 come from old layers 2, 4, 1, 3.
+        pentagons: [image(2), image(4), image(1), image(3)],
+        offset: window.offset,
     }
 }
 
@@ -529,6 +522,52 @@ pub fn phason_structure_factor(
     re * re + im * im
 }
 
+// ---- Diffraction ----
+
+/// Physical wavevector of the Bragg reflection indexed by h ∈ Z⁵:
+/// k∥ = (4π/5) Σ hⱼ ζʲ.
+pub fn bragg_wavevector(h: [i32; 5]) -> (f64, f64) {
+    let (x, y) = Z5Coord::new(h.map(i64::from)).physical();
+    let s = 4.0 * std::f64::consts::PI / 5.0;
+    (s * x, s * y)
+}
+
+/// Bragg amplitude of the P3 vertex set at reflection h, normalised so
+/// that h = 0 gives 1:
+///
+/// ```text
+/// F(h) = lim (1/N) Σₓ exp(i k∥·x)
+///      = Σ_γ e^(−2πiγH/5) ∫_{W_γ} exp(−i k⊥·y) dy / Σ_γ area(W_γ)
+/// ```
+///
+/// with H = Σ hⱼ and k⊥ = (4π/5) Σ hⱼ ζ²ʲ. Returns (re, im); the
+/// intensity is re² + im². Indices differing by a multiple of
+/// (1,1,1,1,1) describe the same reflection.
+pub fn bragg_amplitude(window: &LayeredWindow, h: [i32; 5]) -> (f64, f64) {
+    let s = 4.0 * std::f64::consts::PI / 5.0;
+    let (qx, qy) = Z5Coord::new(h.map(i64::from)).internal();
+    let (qx, qy) = (s * qx, s * qy);
+    let total: i64 = h.iter().map(|&v| i64::from(v)).sum();
+
+    let (mut re, mut im, mut area) = (0.0, 0.0, 0.0);
+    for (i, p) in window.pentagons.iter().enumerate() {
+        let base = PentagonWindow {
+            radius: p.radius.to_f64(),
+        };
+        // Evaluate at −k⊥, rotated into the pentagon's own frame.
+        let (sin, cos) = p.rotation.sin_cos();
+        let (fre, fim) = base.fourier_transform(-qx * cos - qy * sin, qx * sin - qy * cos);
+        let gamma = (i + 1) as i64;
+        let phase = -std::f64::consts::TAU * (gamma * total).rem_euclid(5) as f64 / 5.0
+            - (qx * window.offset.0 + qy * window.offset.1);
+        let (ps, pc) = phase.sin_cos();
+        re += fre * pc - fim * ps;
+        im += fre * ps + fim * pc;
+        area += base.area();
+    }
+    (re / area, im / area)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -695,10 +734,10 @@ mod tests {
         let window = LayeredWindow::penrose();
         let deflated = deflate_window(&window);
 
-        // Each deflated pentagon radius is 1/φ times the original
+        // Radii are permuted with the layers and scaled by 1/φ.
         let phi = (1.0 + 5.0f64.sqrt()) / 2.0;
-        for i in 0..4 {
-            let r_orig = window.pentagons[i].radius.to_f64();
+        for (i, from) in [1usize, 3, 0, 2].into_iter().enumerate() {
+            let r_orig = window.pentagons[from].radius.to_f64();
             let r_defl = deflated.pentagons[i].radius.to_f64();
             assert!(
                 (r_orig / r_defl - phi).abs() < 1e-12,
