@@ -153,6 +153,7 @@ impl Z5Coord {
 /// shrinks. For R = 4: 59,049 candidates → ~6,000 accepted vertices.
 pub fn penrose_patch_p3(window: &LayeredWindow, radius: i32) -> Vec<(Z5Coord, Layer)> {
     let mut accepted = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let r = radius as i64;
 
     for n0 in -r..=r {
@@ -165,9 +166,16 @@ pub fn penrose_patch_p3(window: &LayeredWindow, radius: i32) -> Vec<(Z5Coord, La
                         if !layer.is_accepted() {
                             continue;
                         }
-                        let coord = Z5Coord::new(n);
+                        let coord = Z5Coord::new(n).canonical();
+                        // Deduplicate: coords that differ by k·(1,1,1,1,1)
+                        // project to the same vertex in both parallel and
+                        // internal space. canonical() maps each equivalence
+                        // class to a unique representative.
+                        if !seen.insert(coord) {
+                            continue;
+                        }
                         let internal = coord.internal();
-                        if window.accepts_z5(&n, internal) {
+                        if window.accepts_z5(&coord.as_array(), internal) {
                             accepted.push((coord, layer));
                         }
                     }
@@ -383,6 +391,7 @@ pub fn phason_patch_p3(
     phason: &PhasonField,
 ) -> Vec<(Z5Coord, Layer)> {
     let mut accepted = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let r = radius as i64;
 
     for n0 in -r..=r {
@@ -395,7 +404,12 @@ pub fn phason_patch_p3(
                         if !layer.is_accepted() {
                             continue;
                         }
-                        let coord = Z5Coord::new(n);
+                        let coord = Z5Coord::new(n).canonical();
+                        // Deduplicate diagonal-shifted equivalents (same
+                        // vertex in both projections).
+                        if !seen.insert(coord) {
+                            continue;
+                        }
                         let physical = coord.physical();
                         let internal = coord.internal();
 
@@ -403,7 +417,7 @@ pub fn phason_patch_p3(
                         let u = phason([physical.0, physical.1]);
                         let displaced = (internal.0 + u[0], internal.1 + u[1]);
 
-                        if window.accepts_z5(&n, displaced) {
+                        if window.accepts_z5(&coord.as_array(), displaced) {
                             accepted.push((coord, layer));
                         }
                     }
