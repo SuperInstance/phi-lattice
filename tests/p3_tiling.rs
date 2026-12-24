@@ -99,24 +99,28 @@ fn p3_vertex_separation() {
     assert!(min_dist > 0.0, "minimum distance must be positive");
     assert!(!edges.is_empty(), "P3 patch must have edges");
 
-    // Verify no two non-edge vertices are closer than min_dist
-    let positions: Vec<(f64, f64)> = patch.iter().map(|(c, _)| c.physical()).collect();
-    let mut too_close = 0;
-    for i in 0..positions.len() {
-        for j in (i + 1)..positions.len() {
-            let dx = positions[i].0 - positions[j].0;
-            let dy = positions[i].1 - positions[j].1;
-            let d = (dx * dx + dy * dy).sqrt();
-            if d > 1e-10 && d < min_dist * 0.99 {
-                too_close += 1;
-            }
-        }
-    }
-    assert_eq!(
-        too_close, 0,
-        "{} vertex pairs closer than minimum edge distance",
-        too_close
+    // Edge length is exactly 1.0 (projection of unit Z⁵ vectors).
+    assert!(
+        (min_dist - 1.0).abs() < 1e-10,
+        "edge length = {}, expected 1.0",
+        min_dist
     );
+
+    // Verify edges connect actual Z⁵ nearest neighbors:
+    // each edge (i,j) should have ‖π∥(coord_i) − π∥(coord_j)‖ ≈ 1.
+    let positions: Vec<(f64, f64)> = patch.iter().map(|(c, _)| c.physical()).collect();
+    for &(i, j) in &edges {
+        let dx = positions[i].0 - positions[j].0;
+        let dy = positions[i].1 - positions[j].1;
+        let d = (dx * dx + dy * dy).sqrt();
+        assert!(
+            (d - 1.0).abs() < 0.01,
+            "edge ({},{}) has length {}, expected ≈ 1.0",
+            i,
+            j,
+            d
+        );
+    }
 }
 
 #[test]

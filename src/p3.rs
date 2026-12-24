@@ -198,47 +198,52 @@ pub fn penrose_patch_p3(window: &LayeredWindow, radius: i32) -> Vec<(Z5Coord, La
 
 /// Compute the tile-edge graph of a P3 patch.
 ///
-/// Two accepted vertices are connected by an edge iff their physical
-/// distance equals the minimum inter-vertex distance in the patch.
-/// For a Penrose P3 tiling, all edges have one of two lengths (thick
-/// and thin rhomb edges), but both are related by the golden ratio.
+/// Two vertices are connected by an edge iff their Z⁵ coordinates differ
+/// by a unit vector ±eₖ (k = 0..4). This is the combinatorial definition
+/// of Penrose tiling adjacency: edges project from unit Z⁵ vectors to
+/// the parallel plane with length |ζₖ| = 1.
 ///
-/// Returns (edges, min_distance).
+/// Geometric distance-based edge detection is unreliable because the
+/// cut-and-project can place non-neighbor vertices arbitrarily close
+/// in parallel space (their perpendicular coordinates are far apart).
+///
+/// Returns (edges, edge_length = 1.0).
 pub fn p3_edges(patch: &[(Z5Coord, Layer)]) -> (Vec<(usize, usize)>, f64) {
+    use std::collections::HashMap;
+
     if patch.len() < 2 {
         return (Vec::new(), 0.0);
     }
 
-    let positions: Vec<(f64, f64)> = patch.iter().map(|(c, _)| c.physical()).collect();
+    // Build coord → index map for O(1) neighbor lookup.
+    let index_of: HashMap<Z5Coord, usize> = patch
+        .iter()
+        .enumerate()
+        .map(|(i, (c, _))| (*c, i))
+        .collect();
 
-    // Find minimum distance
-    let mut min_dist = f64::MAX;
-    for i in 0..positions.len() {
-        for j in (i + 1)..positions.len() {
-            let dx = positions[i].0 - positions[j].0;
-            let dy = positions[i].1 - positions[j].1;
-            let d = (dx * dx + dy * dy).sqrt();
-            if d > 1e-10 && d < min_dist {
-                min_dist = d;
-            }
-        }
-    }
-
-    // Connect vertices at (approximately) the minimum distance
-    let tolerance = min_dist * 1.01; // allow small numerical error
     let mut edges = Vec::new();
-    for i in 0..positions.len() {
-        for j in (i + 1)..positions.len() {
-            let dx = positions[i].0 - positions[j].0;
-            let dy = positions[i].1 - positions[j].1;
-            let d = (dx * dx + dy * dy).sqrt();
-            if d > 1e-10 && d <= tolerance {
-                edges.push((i, j));
+    let mut seen = std::collections::HashSet::new();
+
+    for (i, (coord, _)) in patch.iter().enumerate() {
+        let v = coord.as_array();
+        for k in 0..5 {
+            for sign in [-1i64, 1] {
+                let mut neighbor = v;
+                neighbor[k] += sign;
+                let ncoord = Z5Coord::new(neighbor);
+                if let Some(&j) = index_of.get(&ncoord) {
+                    let key = if i < j { (i, j) } else { (j, i) };
+                    if seen.insert(key) {
+                        edges.push(key);
+                    }
+                }
             }
         }
     }
 
-    (edges, min_dist)
+    // Edge length in parallel space = |π∥(eₖ)| = |ζₖ| = 1.
+    (edges, 1.0)
 }
 
 /// Shrink a LayeredWindow by the substitution factor 1/φ.
