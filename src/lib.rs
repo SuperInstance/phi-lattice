@@ -31,12 +31,13 @@
 //!
 //! ## Modules
 //!
-//! | Module | Contents |
-//! |--------|----------|
 //! | [`coord`] | `LatticeCoord`, `PhysicalCoord`, `InternalCoord`, `FracInternal`, `Project` trait |
 //! | [`field`] | `LatticeField<T>` — sparse tensor field over A₄ |
+//! | [`layered`] | `Layer`, `LayeredWindow`, `Pentagon` — Z⁵ layer-resolved windows |
 //! | [`operator`] | `LatticeOperator` — adjacency, graph Laplacian |
+//! | [`p3`] | `Z5Coord`, `penrose_patch_p3()`, `p3_edges()` — true Penrose P3 generation |
 //! | [`spectrum`] | Lanczos iteration, level-spacing statistics, spectral classification |
+//! | [`substitution`] | `TileCounts`, `SubstitutionMatrix` — inflation algebra |
 //! | [`window`] | `PentagonWindow`, `penrose_patch()`, diffraction patterns |
 //!
 //! ## Quick start
@@ -72,6 +73,7 @@ pub mod exact;
 pub mod field;
 pub mod layered;
 pub mod operator;
+pub mod p3;
 pub mod spectrum;
 pub mod substitution;
 pub mod window;
@@ -85,6 +87,7 @@ pub use exact::PhiInt;
 pub use field::LatticeField;
 pub use layered::{Layer, LayeredWindow, Pentagon};
 pub use operator::LatticeOperator;
+pub use p3::{penrose_patch_p3, p3_edges, Z5Coord};
 pub use spectrum::{level_spacing, LevelSpacing, SpectralClass};
 pub use substitution::{SubstitutionMatrix, TileCounts, TileType};
 pub use window::{penrose_patch, PentagonWindow};
