@@ -141,6 +141,28 @@ impl PhiInt {
         }
     }
 
+    /// Divide by φ: (a + bφ)/φ = (b−a) + aφ.
+    ///
+    /// Since φ⁻¹ = φ − 1:
+    /// (a + bφ)(φ − 1) = aφ − a + bφ² − bφ = aφ − a + b(φ+1) − bφ
+    /// = (b − a) + aφ
+    ///
+    /// Always exact (φ is a unit).
+    pub fn div_phi(&self) -> Self {
+        Self {
+            a: self.b - self.a,
+            b: self.a,
+        }
+    }
+
+    /// Multiply by φ: (a + bφ)·φ = aφ + bφ² = b + (a+b)φ.
+    pub fn mul_phi(&self) -> Self {
+        Self {
+            a: self.b,
+            b: self.a + self.b,
+        }
+    }
+
     /// Compare two ℤ[φ] elements exactly (no floating point).
     ///
     /// Returns Ordering based on the exact real-number comparison.
