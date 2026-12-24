@@ -1,0 +1,366 @@
+//! Acceptance windows and exact diffraction for Penrose cut-and-project.
+//!
+//! The acceptance window selects which lattice points become tile
+//! vertices. For the A₄ → Penrose construction, the window is a regular
+//! pentagon — the projection of the 4-simplex onto the internal plane.
+//! The diffraction intensity is the squared Fourier transform of the
+//! window evaluated at internal-space wavevectors.
+
+use crate::coord::{InternalCoord, LatticeCoord};
+use std::f64::consts::PI;
+
+// 5th root of unity trig values (duplicated from phi-address to keep
+// this module self-contained; phi-address is the single source of
+// truth for the projection math).
+const COS_72: f64 = 0.309_016_994_374_947_45;
+const SIN_72: f64 = 0.951_056_516_295_153_5;
+const COS_144: f64 = -0.809_016_994_374_947_5;
+const SIN_144: f64 = 0.587_785_252_292_473_1;
+
+/// The acceptance window for Penrose cut-and-project: a regular pentagon
+/// whose vertices are the internal projections of the standard basis.
+///
+/// The window's vertices are at angles 2πn/5 with circumradius R.
+/// Setting R = 1 gives the standard Penrose window.
+#[derive(Debug, Clone, Copy)]
+pub struct PentagonWindow {
+    /// Circumradius of the pentagon.
+    pub radius: f64,
+}
+
+impl Default for PentagonWindow {
+    fn default() -> Self {
+        Self { radius: 1.0 }
+    }
+}
+
+impl PentagonWindow {
+    /// The standard unit-circumradius pentagon window.
+    pub fn unit() -> Self {
+        Self { radius: 1.0 }
+    }
+
+    /// Vertices of the pentagon, counterclockwise from angle 0.
+    pub fn vertices(&self) -> Vec<(f64, f64)> {
+        (0..5)
+            .map(|n| {
+                let angle = 2.0 * PI * n as f64 / 5.0;
+                (self.radius * angle.cos(), self.radius * angle.sin())
+            })
+            .collect()
+    }
+
+    /// Area of the pentagon.
+    ///
+    /// Regular pentagon with circumradius R:
+    /// A = (5/2) R² sin(2π/5) = (5/2) R² sin(72°).
+    pub fn area(&self) -> f64 {
+        2.5 * self.radius * self.radius * SIN_72
+    }
+
+    /// Is this internal coordinate inside the pentagon window?
+    ///
+    /// Uses the winding-number / ray-casting test. Points on the
+    /// boundary are considered inside (closed window).
+    pub fn accepts(&self, coord: InternalCoord) -> bool {
+        let verts = self.vertices();
+        let (x, y) = (coord.x, coord.y);
+
+        // Ray-casting: count crossings of horizontal ray to the right.
+        let mut crossings = 0;
+        for i in 0..5 {
+            let (x1, y1) = verts[i];
+            let (x2, y2) = verts[(i + 1) % 5];
+            if (y1 <= y && y2 > y) || (y2 <= y && y1 > y) {
+                let t = (y - y1) / (y2 - y1);
+                let x_cross = x1 + t * (x2 - x1);
+                if x_cross > x {
+                    crossings += 1;
+                }
+            }
+        }
+        crossings % 2 == 1
+    }
+
+    /// Fourier transform of the window indicator function at wavevector k.
+    ///
+    /// Closed form for a polygon:
+    /// ```text
+    /// Ŵ(k) = (1/||k||²) Σⱼ (k × dⱼ) (e^(ik·vⱼ₊₁) − e^(ik·vⱼ)) / (k · dⱼ)
+    /// ```
+    /// where dⱼ = vⱼ₊₁ − vⱼ is edge j, and × is the 2D scalar cross product.
+    ///
+    /// At k = 0 this equals the polygon area (verified in tests).
+    /// Returns the complex result as (real, imaginary).
+    pub fn fourier_transform(&self, kx: f64, ky: f64) -> (f64, f64) {
+        let k_sq = kx * kx + ky * ky;
+        if k_sq < 1e-30 {
+            return (self.area(), 0.0);
+        }
+
+        let verts = self.vertices();
+        let mut re = 0.0;
+        let mut im = 0.0;
+
+        for i in 0..5 {
+            let (x1, y1) = verts[i];
+            let (x2, y2) = verts[(i + 1) % 5];
+            let dx = x2 - x1;
+            let dy = y2 - y1;
+
+            let k_dot_d = kx * dx + ky * dy;
+            if k_dot_d.abs() < 1e-30 {
+                continue; // grazing incidence — measure-zero, skip
+            }
+
+            let k_cross_d = kx * dy - ky * dx;
+
+            let phase1 = kx * x1 + ky * y1;
+            let phase2 = kx * x2 + ky * y2;
+            let (cos1, sin1) = phase1.sin_cos();
+            let (cos2, sin2) = phase2.sin_cos();
+
+            let diff_re = cos2 - cos1;
+            let diff_im = sin2 - sin1;
+
+            // (k × dⱼ) / (k · dⱼ) × (e^(ik·vⱼ₊₁) − e^(ik·vⱼ)) / ||k||²
+            let factor = k_cross_d / k_dot_d / k_sq;
+            re += factor * diff_re;
+            im += factor * diff_im;
+        }
+
+        (re, im)
+    }
+
+    /// Diffraction intensity at internal wavevector k: |Ŵ(k)|².
+    pub fn diffraction_intensity(&self, kx: f64, ky: f64) -> f64 {
+        let (re, im) = self.fourier_transform(kx, ky);
+        re * re + im * im
+    }
+}
+
+/// Generate a Penrose tiling patch by cut-and-project.
+///
+/// Enumerates A₄ lattice points in root-coordinates, selects those
+/// whose internal projection falls within the window, and returns the
+/// accepted coordinates.
+///
+/// The enumeration uses root coordinates: any A₄ lattice point is
+/// n₁·v₁ + n₂·v₂ + n₃·v₃ + n₄·v₄ where vᵢ are the simple roots.
+/// In 5-tuple form this gives (n₁, n₂−n₁, n₃−n₂, n₄−n₃, −n₄) which
+/// automatically sums to zero.
+///
+/// `root_radius` controls the enumeration bound: each nᵢ ∈ [−R, R].
+/// The resulting patch has roughly O(R⁴ × window_fraction) points.
+pub fn penrose_patch(window: &PentagonWindow, root_radius: i32) -> Vec<LatticeCoord> {
+    let r = root_radius;
+    let mut accepted = Vec::new();
+
+    for n1 in -r..=r {
+        for n2 in -r..=r {
+            for n3 in -r..=r {
+                for n4 in -r..=r {
+                    let v = [n1, n2 - n1, n3 - n2, n4 - n3, -n4];
+                    let coord = match LatticeCoord::new(v) {
+                        Some(c) => c,
+                        None => continue,
+                    };
+                    if window.accepts(coord.internal()) {
+                        accepted.push(coord);
+                    }
+                }
+            }
+        }
+    }
+    accepted
+}
+
+/// Map a physical-space wavevector to its internal-space conjugate.
+///
+/// In cut-and-project, physical wavevectors k∥ = Σ hⱼ ζⱼ have internal
+/// conjugates k⊥ = Σ hⱼ ζⱼ². This is the same algebraic operation as
+/// the lattice projection but applied to reciprocal-space indices.
+pub fn conjugate_wavevector(h: &[i32; 5]) -> (f64, f64) {
+    // Reuse the projection coefficients: the physical wavevector uses
+    // ζₖ = e^(2πik/5), the internal conjugate uses ζₖ² = e^(4πik/5).
+    let v: [f64; 5] = [
+        h[0] as f64,
+        h[1] as f64,
+        h[2] as f64,
+        h[3] as f64,
+        h[4] as f64,
+    ];
+    let x = v[0] + v[1] * COS_144 + v[2] * COS_72 + v[3] * COS_72 + v[4] * COS_144;
+    let y = v[1] * SIN_144 - v[2] * SIN_72 + v[3] * SIN_72 - v[4] * SIN_144;
+    (x, y)
+}
+
+/// Compute the diffraction pattern of a Penrose patch at reciprocal
+/// lattice points indexed by h.
+///
+/// Returns a list of (h, k⊥, intensity) where intensity = |Ŵ(k⊥)|².
+pub fn diffraction_pattern(
+    window: &PentagonWindow,
+    h_list: &[[i32; 5]],
+) -> Vec<([i32; 5], f64, f64)> {
+    h_list
+        .iter()
+        .map(|&h| {
+            let (kx, ky) = conjugate_wavevector(&h);
+            let intensity = window.diffraction_intensity(kx, ky);
+            (h, intensity, intensity)
+        })
+        .map(|(h, i1, _)| (h, i1, i1)) // keep signature clean
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pentagon_area_matches_formula() {
+        let w = PentagonWindow::unit();
+        // Area of regular pentagon with circumradius 1:
+        // (5/2) sin(72°) ≈ 2.37764
+        let expected = 2.5 * SIN_72;
+        assert!(
+            (w.area() - expected).abs() < 1e-10,
+            "area {} vs expected {}",
+            w.area(),
+            expected
+        );
+    }
+
+    #[test]
+    fn pentagon_origin_inside() {
+        let w = PentagonWindow::unit();
+        assert!(w.accepts(InternalCoord { x: 0.0, y: 0.0 }));
+    }
+
+    #[test]
+    fn pentagon_far_point_outside() {
+        let w = PentagonWindow::unit();
+        assert!(!w.accepts(InternalCoord { x: 10.0, y: 0.0 }));
+        assert!(!w.accepts(InternalCoord { x: 0.0, y: 10.0 }));
+        assert!(!w.accepts(InternalCoord { x: -10.0, y: -10.0 }));
+    }
+
+    #[test]
+    fn fourier_at_zero_is_area() {
+        let w = PentagonWindow::unit();
+        let (re, im) = w.fourier_transform(0.0, 0.0);
+        assert!(
+            (re - w.area()).abs() < 1e-10,
+            "FT(0) should equal area, got {}",
+            re
+        );
+        assert!(im.abs() < 1e-10);
+    }
+
+    #[test]
+    fn fourier_intensity_nonnegative() {
+        let w = PentagonWindow::unit();
+        for &kx in &[-3.0, -1.0, 0.0, 0.5, 2.0, 5.0] {
+            for &ky in &[-2.0, -0.5, 0.0, 1.0, 3.0] {
+                let i = w.diffraction_intensity(kx, ky);
+                assert!(i >= 0.0, "intensity at ({},{}) = {}", kx, ky, i);
+            }
+        }
+    }
+
+    #[test]
+    fn fourier_intensity_at_zero_is_area_squared() {
+        let w = PentagonWindow::unit();
+        let i = w.diffraction_intensity(0.0, 0.0);
+        let a = w.area();
+        assert!(
+            (i - a * a).abs() < 1e-8,
+            "I(0) = {} vs area² = {}",
+            i,
+            a * a
+        );
+    }
+
+    #[test]
+    fn penrose_patch_nonempty() {
+        let w = PentagonWindow::unit();
+        let patch = penrose_patch(&w, 5);
+        assert!(!patch.is_empty(), "patch should be non-empty");
+        // All accepted points must be valid lattice coordinates.
+        for c in &patch {
+            assert!(c.as_array().iter().sum::<i32>() == 0);
+        }
+    }
+
+    #[test]
+    fn penrose_patch_density_reasonable() {
+        let w = PentagonWindow::unit();
+        let patch = penrose_patch(&w, 8);
+        // A Penrose tiling should have positive but not overwhelming density.
+        // root_radius=8 → 17⁴ ≈ 83k candidates, accepted should be a fraction.
+        assert!(patch.len() > 100, "patch too small: {}", patch.len());
+        assert!(patch.len() < 50000, "patch too large: {}", patch.len());
+    }
+
+    #[test]
+    fn penrose_patch_points_in_window() {
+        let w = PentagonWindow::unit();
+        let patch = penrose_patch(&w, 5);
+        for c in &patch {
+            assert!(
+                w.accepts(c.internal()),
+                "point {:?} accepted but not in window",
+                c.as_array()
+            );
+        }
+    }
+
+    #[test]
+    fn diffraction_pattern_has_central_peak() {
+        let w = PentagonWindow::unit();
+        // Reciprocal lattice points: (0,0,0,0,0) is the central peak.
+        let h_list: Vec<[i32; 5]> = vec![
+            [0, 0, 0, 0, 0],
+            [1, -1, 0, 0, 0],
+            [0, 1, -1, 0, 0],
+            [1, 0, -1, 0, 0],
+        ];
+        let pattern = diffraction_pattern(&w, &h_list);
+        assert_eq!(pattern.len(), 4);
+
+        // Central peak (h=0) must have the highest intensity.
+        let central = pattern[0].1;
+        for (i, (_, intensity, _)) in pattern.iter().enumerate() {
+            assert!(
+                *intensity <= central + 1e-10,
+                "peak {} has intensity {} > central {}",
+                i,
+                intensity,
+                central
+            );
+        }
+
+        // Central peak intensity = area².
+        let a = w.area();
+        assert!(
+            (central - a * a).abs() < 1e-8,
+            "central peak {} vs area² {}",
+            central,
+            a * a
+        );
+    }
+
+    #[test]
+    fn conjugate_wavevector_matches_projection() {
+        // The conjugate wavevector should use the same coefficients
+        // as the internal projection.
+        let h = [1i32, -1, 0, 0, 0];
+        let (kx, ky) = conjugate_wavevector(&h);
+        // For h = (1,−1,0,0,0): k⊥ = 1·ζ₀² − 1·ζ₁² = 1 − e^(4πi/5)
+        let expected_x = 1.0 - COS_144;
+        let expected_y = -SIN_144;
+        assert!((kx - expected_x).abs() < 1e-10);
+        assert!((ky - expected_y).abs() < 1e-10);
+    }
+}

@@ -1,0 +1,84 @@
+//! # phi-lattice
+//!
+//! Sparse tensor algebra on the A₄ lattice — Penrose cut-and-project
+//! fields, graph Laplacians, window-space spectral methods, and exact
+//! diffraction.
+//!
+//! ## Why aperiodic lattices need their own tensor tooling
+//!
+//! Dense tensor libraries (ndarray, nalgebra, torch) assume a periodic
+//! index set: `(usize, usize)` on a grid. Convolution theorems, FFT,
+//! and Bloch's theorem all rest on that periodicity. A quasicrystal
+//! has none. The Penrose tiling's adjacency structure is aperiodic,
+//! its Laplacian spectrum is a Cantor set, and there is no momentum
+//! space.
+//!
+//! phi-lattice embraces the aperiodicity instead of fighting it:
+//!
+//! - **The lattice is the index set.** No resampling, no padding, no
+//!   periodic boundary conditions. `LatticeField<T>` indexes by
+//!   `LatticeCoord` directly.
+//!
+//! - **The internal space is the spectral domain.** Where periodic
+//!   systems use Fourier transforms in momentum space, quasicrystals
+//!   use the fractional internal coordinate in [0,1)². The diffraction
+//!   intensity is |Ŵ(k⊥)|² — the squared Fourier transform of the
+//!   acceptance window.
+//!
+//! - **Type safety as mathematical correctness.** `PhysicalCoord` and
+//!   `InternalCoord` are different types. Passing one where the other
+//!   is expected is a compile error, not a silent bug.
+//!
+//! ## Modules
+//!
+//! | Module | Contents |
+//! |--------|----------|
+//! | [`coord`] | `LatticeCoord`, `PhysicalCoord`, `InternalCoord`, `FracInternal`, `Project` trait |
+//! | [`field`] | `LatticeField<T>` — sparse tensor field over A₄ |
+//! | [`operator`] | `LatticeOperator` — adjacency, graph Laplacian |
+//! | [`spectrum`] | Lanczos iteration, level-spacing statistics, spectral classification |
+//! | [`window`] | `PentagonWindow`, `penrose_patch()`, diffraction patterns |
+//!
+//! ## Quick start
+//!
+//! ```
+//! use phi_lattice::coord::LatticeCoord;
+//! use phi_lattice::field::LatticeField;
+//! use phi_lattice::operator::LatticeOperator;
+//! use phi_lattice::window::{PentagonWindow, penrose_patch};
+//!
+//! // Generate a Penrose tiling patch by cut-and-project
+//! let window = PentagonWindow::unit();
+//! let patch = penrose_patch(&window, 5);
+//! assert!(!patch.is_empty());
+//!
+//! // Build a field on the patch
+//! let mut field = LatticeField::new();
+//! for (i, c) in patch.iter().enumerate() {
+//!     field.insert(*c, i as f64);
+//! }
+//!
+//! // Compute the graph Laplacian
+//! let adjacency = LatticeOperator::adjacency(&field);
+//! let laplacian = LatticeOperator::laplacian(&adjacency);
+//!
+//! // Smallest eigenvalue of any graph Laplacian is always 0
+//! let eigs = phi_lattice::spectrum::smallest_eigenvalues(&laplacian, 1, 30, 42);
+//! assert!(eigs[0].abs() < 1e-10);
+//! ```
+
+pub mod coord;
+pub mod field;
+pub mod operator;
+pub mod spectrum;
+pub mod window;
+
+// Convenience re-exports.
+pub use coord::{
+    FracInternal, InternalCoord, InternalProjection, LatticeCoord, PhysicalCoord,
+    PhysicalProjection, Project,
+};
+pub use field::LatticeField;
+pub use operator::LatticeOperator;
+pub use spectrum::{level_spacing, LevelSpacing, SpectralClass};
+pub use window::{penrose_patch, PentagonWindow};
