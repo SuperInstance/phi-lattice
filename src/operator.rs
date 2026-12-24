@@ -5,6 +5,36 @@
 //! is no translation-invariant convolution theorem — the operator is
 //! stored explicitly as a sparse matrix. This is honest: the
 //! aperiodic structure IS the operator.
+//!
+//! ## Mathematical definitions
+//!
+//! For a finite graph G = (V, E) with adjacency matrix A:
+//!
+//! - **Adjacency**: Aᵢⱼ = 1 if (i,j) ∈ E, 0 otherwise.
+//!
+//! - **Graph Laplacian**: L = D − A, where D is the diagonal degree
+//!   matrix Dᵢᵢ = deg(i). The Laplacian is positive semi-definite
+//!   (proof: vᵀLv = Σ₍ᵢ,ⱼ₎∈E (vᵢ − vⱼ)² ≥ 0), with smallest
+//!   eigenvalue λ₀ = 0 and constant null vector.
+//!
+//! - **Spectral gap** λ₁ (algebraic connectivity): measures how
+//!   well-connected the graph is. By Cheeger's inequality:
+//!   ```text
+//!   h²/2 ≤ λ₁ ≤ 2h
+//!   ```
+//!   where h is the isoperimetric (Cheeger) constant of G.
+//!
+//! For a Penrose tiling graph, λ₁ > 0 (the graph is connected) and
+//! the full spectrum is a finite-size approximation to the Cantor-set
+//! spectrum of the infinite tiling.
+//!
+//! ## References
+//!
+//! - Chung, F. R. K. (1997). *Spectral Graph Theory*. CBMS Regional
+//!   Conference Series in Mathematics, 92. American Mathematical Society.
+//! - Spielman, D. A. (2007). "Spectral graph theory and its applications."
+//!   *Proc. 48th Annual IEEE Symposium on Foundations of Computer Science*.
+//! - Baake & Grimm (2013), §10.4 (spectral theory of aperiodic operators).
 
 use crate::coord::LatticeCoord;
 use crate::field::LatticeField;
@@ -98,10 +128,18 @@ impl LatticeOperator {
 
     /// Build the graph Laplacian L = D − A from an adjacency operator.
     ///
-    /// The Laplacian is positive semi-definite. Its smallest eigenvalue
-    /// is always 0 (constant field). The second-smallest (the spectral
-    /// gap / algebraic connectivity) measures how well-connected the
-    /// graph is.
+    /// ## Properties (verified in tests)
+    ///
+    /// 1. **Row sums are zero**: L·𝟏 = 0. The constant field is in the
+    ///    null space.
+    /// 2. **Positive semi-definite**: vᵀLv = Σ₍ᵢ,ⱼ₎∈E (vᵢ − vⱼ)² ≥ 0.
+    ///    This follows from the identity vᵀLv = ½Σᵢⱼ Aᵢⱼ(vᵢ − vⱼ)².
+    /// 3. **Symmetric**: L = Lᵀ (since A is symmetric and D is diagonal).
+    ///
+    /// The smallest eigenvalue is always 0 (constant field). The
+    /// second-smallest (the spectral gap / algebraic connectivity λ₁)
+    /// measures how well-connected the graph is — λ₁ = 0 iff the graph
+    /// is disconnected.
     pub fn laplacian(adjacency: &Self) -> Self {
         let n = adjacency.size();
         let mut rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];

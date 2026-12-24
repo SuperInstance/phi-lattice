@@ -1,9 +1,9 @@
 //! Exact arithmetic in ℤ[φ] — the golden-ratio quadratic integer ring.
 //!
 //! φ = (1 + √5)/2 satisfies φ² = φ + 1. Every element is a + bφ with
-//! a, b ∈ ℤ. The ring has unique factorization and its unit group is
-//! ±φ^ℤ. The norm N(a + bφ) = a² + ab − b² is a multiplicative
-//! homomorphism ℤ[φ] → ℤ.
+//! a, b ∈ ℤ. The ring is a **Euclidean domain** (hence a UFD) with
+//! respect to the absolute norm |N(a + bφ)| = |a² + ab − b²|.
+//! Its unit group is {±φⁿ : n ∈ ℤ} ≅ ℤ/2 × ℤ.
 //!
 //! ## Why exact arithmetic matters
 //!
@@ -15,8 +15,22 @@
 //! boundary test is a polynomial identity, never a floating-point
 //! comparison.
 //!
+//! ## Key identities
+//!
+//! ```text
+//! φ² = φ + 1                    (defining relation)
+//! φ⁻¹ = φ − 1                    (fundamental unit)
+//! φ + φ̄ = 1,  φ · φ̄ = −1        (conjugate relations)
+//! N(a + bφ) = a² + ab − b²     (field norm, multiplicative)
+//! φⁿ = F(n−1) + F(n)·φ          (Fibonacci representation)
+//! ```
+//!
+//! where F(n) is the n-th Fibonacci number (F(0)=0, F(1)=1).
+//!
 //! ## References
 //!
+//! - Hardy, G. H., & Wright, E. M. (2008). *An Introduction to the
+//!   Theory of Numbers* (6th ed.). §§14.3–14.5. Oxford University Press.
 //! - de Bruijn, N. G. (1981). "Algebraic theory of Penrose's non-periodic
 //!   tilings." *Indagationes Mathematicae*, 43, 38–66.
 //! - Baake, M., & Grimm, U. (2013). *Aperiodic Order, Vol 1: A Mathematical

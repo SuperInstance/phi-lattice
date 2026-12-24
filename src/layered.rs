@@ -5,26 +5,38 @@
 //! tiling. v0.2 introduces the layer-resolved window that makes the
 //! projection correct.
 //!
-//! ## The layer index
+//! ## The layer index and the Z⁵ lattice
 //!
-//! For the Z⁵ cut-and-project, each lattice point n = (n₀,…,n₄) has a
-//! **layer index** γ = Σ nₖ mod 5. The Penrose P3 tiling requires:
+//! The full cut-and-project construction starts from Z⁵ (not A₄).
+//! Each lattice point n = (n₀,…,n₄) ∈ Z⁵ has a **layer index**:
 //!
-//! - γ = 0 → **rejected** (these are the "singular" vertices, measure zero)
+//! ```text
+//! γ(n) = (Σ nₖ) mod 5
+//! ```
+//!
+//! The Penrose P3 tiling requires:
+//!
+//! - γ = 0 → **rejected** (these are the "singular" vertices, a
+//!   measure-zero set where multiple tiles meet)
 //! - γ ∈ {1, 2, 3, 4} → accepted, with the acceptance window depending
-//!   on γ.
+//!   on γ
 //!
-//! The four windows are regular pentagons related by the substitution
-//! (scaling by φ). This module implements the layer computation and
-//! the layered acceptance test.
+//! **Key insight**: for the A₄ (sum-zero) sublattice, γ = 0 always.
+//! This means the v0.1 single-window approach on A₄ alone can never
+//! produce the true Penrose P3 tiling — it produces a related but
+//! distinct pentagonal quasilattice. The Z⁵ construction with
+//! layer-resolved windows is necessary.
 //!
-//! ## Mathematical basis
+//! ## The four windows
 //!
 //! From de Bruijn's pentagrid construction, the layer index determines
-//! which of the four pentagonal windows the internal coordinate must
-//! fall into. The pentagons W₁, W₂, W₃, W₄ are related by:
+//! which of four pentagonal windows the internal coordinate must fall
+//! into. The pentagons W₁, W₂, W₃, W₄ are related by the substitution
+//! (scaling by φ):
 //!
-//! W_γ = φ^{γ−1} · W₁  (up to translation)
+//! ```text
+//! W_γ = φ^(γ−1) · W₁  (up to translation)
+//! ```
 //!
 //! where W₁ is the unit pentagon. This gives the self-similarity that
 //! makes the tiling Penrose rather than merely quasiperiodic.
@@ -33,6 +45,8 @@
 //!
 //! - de Bruijn (1981), §5, §8.
 //! - Baake & Grimm (2013), §7.3.2.
+//! - Penrose, R. (1974). "The role of aesthetics in pure and applied
+//!   mathematical research." *Bull. Inst. Math. Appl.*, 10, 266–271.
 
 use crate::exact::PhiInt;
 

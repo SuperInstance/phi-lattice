@@ -1,27 +1,41 @@
 //! Penrose tile substitution — the inflation algebra.
 //!
-//! The Penrose rhomb tiling is self-similar under an inflation by φ².
-//! The substitution acts on the tile counts:
+//! The Penrose rhomb tiling is self-similar under inflation by φ².
+//! The substitution acts on tile counts:
 //!
 //! ```text
 //! thick' = 2·thick + thin
 //! thin'  = thick + thin
 //! ```
 //!
-//! Matrix form: [2 1; 1 1], Perron–Frobenius eigenvalue φ².
-//! The ratio thick/thin converges to φ exponentially fast.
+//! Matrix form: M = [2 1; 1 1], with:
+//! - det(M) = 1 (unimodular — preserves the integer lattice)
+//! - tr(M) = 3
+//! - Eigenvalues: λ± = (3 ± √5)/2 = φ² and φ⁻² (since φ² = 1 + φ = (3+√5)/2)
+//! - Perron–Frobenius eigenvalue φ² gives the inflation factor
 //!
-//! This is a **renormalization group flow**. The substitution matrix IS the
-//! RG flow of the quasicrystal. Every physical quantity computed on the
-//! tiling at scale L has a counterpart at scale L/φ² via the substitution.
+//! The ratio thick/thin converges to φ exponentially fast, because
+//! the PF eigenvector of M is proportional to (φ, 1).
+//!
+//! ## Renormalization group interpretation
+//!
+//! This is a **renormalization group flow**. The substitution matrix IS
+//! the RG flow of the quasicrystal. Every physical quantity computed
+//! on the tiling at scale L has a counterpart at scale L/φ² via the
+//! substitution. The fixed point of this flow is the infinite Penrose
+//! tiling, and the approach to the fixed point is governed by the
+//! subdominant eigenvalue φ⁻² ≈ 0.382.
 //!
 //! ## References
 //!
 //! - Penrose, R. (1974). "The role of aesthetics in pure and applied
-//!   mathematical research." *Bulletin of the Institute of Mathematics and
-//!   its Applications*, 10, 266–271.
+//!   mathematical research." *Bulletin of the Institute of Mathematics
+//!   and its Applications*, 10, 266–271.
 //! - de Bruijn, N. G. (1981). §8–9.
 //! - Baake & Grimm (2013). §6.2.
+//! - Gähler, F., & Klitzing, R. (1997). "The diffraction pattern of
+//!   self-similar tilings." In *The Mathematics of Long-Range
+//!   Aperiodic Order*, NATO ASI Series C 489, 141–174.
 
 use crate::exact::PhiInt;
 
@@ -144,9 +158,14 @@ impl SubstitutionMatrix {
     }
 
     /// The PF eigenvalue as an exact ℤ[φ] element: φ².
+    ///
+    /// Derived from the characteristic polynomial:
+    /// ```text
+    /// λ² − 3λ + 1 = 0  ⟹  λ = (3 ± √5)/2
+    /// ```
+    /// Since φ² = φ + 1 = (3 + √5)/2, the PF eigenvalue is φ².
+    /// The subdominant eigenvalue is φ⁻² = 2 − φ = (3 − √5)/2.
     pub fn pf_eigenvalue(&self) -> PhiInt {
-        // For M = [[2,1],[1,1]], the eigenvalue is 1 + √2... no.
-        // λ² = 3λ − 1, giving λ = (3+√5)/2 = 1 + φ = φ². ✓
         PhiInt::PHI2
     }
 

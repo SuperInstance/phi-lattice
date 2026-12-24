@@ -4,6 +4,24 @@
 //! arrays (ndarray, nalgebra), the index set is the aperiodic lattice
 //! itself — no padding, no resampling, no boundary conditions.
 //! The lattice **is** the index set.
+//!
+//! ## Mathematical framing
+//!
+//! Formally, a lattice field is a function f: L → T where L is the
+//! A₄ lattice. The support of f is always finite (sparse), but the
+//! lattice L is infinite. This is the correct data structure for
+//! physical fields on quasicrystals: the field lives on the tiling
+//! vertices, not on a discretized approximation of ℝ².
+//!
+//! The key operations are:
+//! - **Pointwise**: insert, get, remove — O(1) hash map operations
+//! - **Neighborhood**: populated_neighbors, populate_neighbors — O(8)
+//! - **Projection**: physical_positions, internal_coords — O(n)
+//! - **Algebraic**: merge_add, scale, map — O(n)
+//!
+//! There is no "convolution" operation because the lattice is not
+//! translation-invariant. All spatial operations are expressed through
+//! the neighbor structure (the graph Laplacian, §operator).
 
 use crate::coord::{FracInternal, InternalCoord, LatticeCoord, PhysicalCoord};
 use std::collections::HashMap;

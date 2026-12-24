@@ -5,13 +5,54 @@
 //! existing cut-and-project implementation they are both `(f64, f64)`
 //! tuples, and passing one where the other is expected is a silent
 //! runtime error. Here it is a type error.
+//!
+//! ## The projection maps
+//!
+//! The A₄ lattice lives in the hyperplane Σvₖ = 0 of ℝ⁵. The two
+//! projection maps use the 5th roots of unity ζₖ = e^(2πik/5):
+//!
+//! ```text
+//! π∥(v) = Σₖ₌₀⁴ vₖ · ζₖ          (physical / tiling plane)
+//! π⊥(v) = Σₖ₌₀⁴ vₖ · ζₖ²        (internal / window space)
+//! ```
+//!
+//! These are the two Galois-conjugate embeddings of the cyclotomic
+//! field ℚ(ζ₅) into ℂ. The physical projection gives the tiling vertex
+//! positions; the internal projection determines which points survive
+//! the acceptance window.
+//!
+//! In coordinates:
+//! ```text
+//! π∥(v) = (Σ vₖ cos(2πk/5),  Σ vₖ sin(2πk/5))
+//! π⊥(v) = (Σ vₖ cos(4πk/5),  Σ vₖ sin(4πk/5))
+//! ```
+//!
+//! ## Why the sum-zero constraint
+//!
+//! The A₄ lattice is the root lattice of SU(5). Its points satisfy
+//! Σvₖ = 0, which places them in a 4-dimensional hyperplane of ℝ⁵.
+//! The projection maps are invariant under shifts along (1,1,1,1,1),
+//! so the sum-zero constraint picks out a fundamental domain: every
+//! coset of the gauge direction corresponds to a unique lattice point.
+//!
+//! ## References
+//!
+//! - de Bruijn, N. G. (1981). "Algebraic theory of Penrose's non-periodic
+//!   tilings." *Indagationes Mathematicae*, 43, 38–66.
+//! - Baake, M., & Grimm, U. (2013). *Aperiodic Order, Vol 1*. §7.1.
+//!   Cambridge University Press.
+//! - Senechal, M. (1995). *Quasicrystals and Geometry*. §6.2.
+//!   Cambridge University Press.
 
 use phi_address as pa;
 
 /// Phantom-typed 2D coordinate in the Penrose tiling plane (physical space).
 ///
 /// Obtained by projecting an A₄ lattice point through the 5th roots
-/// of unity π∥(v) = Σ vₖ ζₖ.
+/// of unity π∥(v) = Σ vₖ ζₖ where ζₖ = e^(2πik/5).
+///
+/// The tiling plane is the image of π∥, a 2D plane in ℝ⁴ (or ℝ⁵
+/// before quotienting by the gauge direction).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PhysicalCoord {
     /// x-coordinate in the tiling plane.
@@ -24,7 +65,9 @@ pub struct PhysicalCoord {
 ///
 /// Obtained by the algebraic conjugate projection π⊥(v) = Σ vₖ ζₖ².
 /// Two cells with close internal coordinates are **locally isomorphic**:
-/// their tile surroundings look the same.
+/// their tile surroundings look the same. This is the key structural
+/// result: local isomorphism classes are indexed by the internal
+/// space (Baake & Grimm, Prop. 7.2).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InternalCoord {
     /// x-coordinate in the window space.
@@ -52,6 +95,21 @@ pub struct FracInternal {
 /// The invariant Σvₖ = 0 eliminates the gauge direction (1,1,1,1,1)
 /// which is in the kernel of both projections. Every valid lattice
 /// point corresponds to a unique point in the tiling.
+///
+/// ## The simple-root basis
+///
+/// The 4 simple roots of A₄ in the 5-tuple representation are:
+/// ```text
+/// α₁ = (1, −1,  0,  0,  0)
+/// α₂ = (0,  1, −1,  0,  0)
+/// α₃ = (0, 0,  1, −1,  0)
+/// α₄ = (0,  0,  0,  1, −1)
+/// ```
+///
+/// Every lattice point is an integer combination of these four vectors,
+/// and conversely any integer combination that sums to zero is a valid
+/// A₄ lattice point. The `neighbors()` method returns the 8 points
+/// obtained by adding/subtracting each simple root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LatticeCoord {
     v: [i32; 5],
