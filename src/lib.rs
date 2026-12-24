@@ -89,7 +89,8 @@ pub use layered::{Layer, LayeredWindow, Pentagon};
 pub use operator::LatticeOperator;
 pub use p3::{
     deflate_window, inflate_field_p3, inflate_patch_p3, p3_edges, penrose_patch_p3,
-    substitution_flow_p3, Z5Coord, Z5Field,
+    phason_patch_p3, phason_structure_factor, phason_wave, substitution_flow_p3, uniform_strain,
+    Z5Coord, Z5Field,
 };
 pub use spectrum::{level_spacing, LevelSpacing, SpectralClass};
 pub use substitution::{SubstitutionMatrix, TileCounts, TileType};

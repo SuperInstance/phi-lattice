@@ -345,6 +345,171 @@ pub fn substitution_flow_p3(
     flow
 }
 
+// ---- Phason dynamics ----
+//
+// Phason excitations are the collective modes unique to quasicrystals.
+// In the cut-and-project construction, a phason displacement field
+// u: R² → R² modifies the acceptance condition:
+//
+//     π⊥(n) + u(π∥(n)) ∈ W_γ
+//
+// This changes WHICH vertices are accepted without changing the
+// underlying Z⁵ lattice. The physical positions of retained vertices
+// are unchanged — only the set membership changes. In reciprocal
+// space, the phason form factor exp(i k⊥·u(r)) broadens Bragg peaks
+// without shifting them — the experimental signature of phason
+// disorder (Cahn, Shechtman & Gratias 1986).
+
+/// Phason displacement field: maps physical position to internal-space
+/// displacement.
+pub type PhasonField = dyn Fn([f64; 2]) -> [f64; 2];
+
+/// Generate a P3 patch with a phason displacement field.
+///
+/// Same construction as [`penrose_patch_p3`], but the internal coordinate
+/// is displaced by u(π∥(n)) before the window test. For small u, most
+/// vertices are retained; those near the window boundary leave or enter
+/// depending on the sign of the displacement.
+///
+/// ## Physical interpretation
+///
+/// - **u = 0**: no phason disorder, recovers the perfect P3 tiling.
+/// - **u(x) = ε·x**: uniform phason strain (linear coupling).
+/// - **u(x) = ε·sin(q·x)·e**: phason wave with wavevector q.
+/// - **u(x) = ε·η(x)**: stochastic phason disorder (η = random field).
+pub fn phason_patch_p3(
+    window: &LayeredWindow,
+    radius: i32,
+    phason: &PhasonField,
+) -> Vec<(Z5Coord, Layer)> {
+    let mut accepted = Vec::new();
+    let r = radius as i64;
+
+    for n0 in -r..=r {
+        for n1 in -r..=r {
+            for n2 in -r..=r {
+                for n3 in -r..=r {
+                    for n4 in -r..=r {
+                        let n = [n0, n1, n2, n3, n4];
+                        let layer = Layer::from_z5(&n);
+                        if !layer.is_accepted() {
+                            continue;
+                        }
+                        let coord = Z5Coord::new(n);
+                        let physical = coord.physical();
+                        let internal = coord.internal();
+
+                        // Apply phason displacement to internal coordinate
+                        let u = phason([physical.0, physical.1]);
+                        let displaced = (internal.0 + u[0], internal.1 + u[1]);
+
+                        if window.accepts_z5(&n, displaced) {
+                            accepted.push((coord, layer));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    accepted.sort_by(|a, b| {
+        let (ax, ay) = a.0.physical();
+        let (bx, by) = b.0.physical();
+        let ra = ax * ax + ay * ay;
+        let rb = bx * bx + by * by;
+        ra.partial_cmp(&rb).unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    accepted
+}
+
+/// Uniform phason strain: u(x) = ε · M · x.
+///
+/// The simplest nontrivial phason field. The 2×2 strain matrix M couples
+/// physical and internal space linearly. For the Penrose tiling, the
+/// off-diagonal elements (shear) are most physically relevant — they
+/// correspond to sliding the internal space relative to physical space.
+///
+/// Common choices:
+/// - `[[1.0, 0.0], [0.0, 1.0]]`: isotropic expansion in internal space
+/// - `[[0.0, 1.0], [1.0, 0.0]]`: pure shear
+/// - `[[1.0, 0.0], [0.0, -1.0]]`: anisotropic stretch (creates defects)
+pub fn uniform_strain(strain: [[f64; 2]; 2], epsilon: f64) -> impl Fn([f64; 2]) -> [f64; 2] {
+    move |x| {
+        [
+            epsilon * (strain[0][0] * x[0] + strain[0][1] * x[1]),
+            epsilon * (strain[1][0] * x[0] + strain[1][1] * x[1]),
+        ]
+    }
+}
+
+/// Phason wave: u(x) = ε · sin(q·x + φ₀) · e.
+///
+/// A sinusoidal phason modulation with wavevector q in physical space
+/// and polarization e in internal space. Phason waves are the
+/// quasicrystalline analogue of phonons — they carry the "perpendicular"
+/// degrees of freedom that periodic crystals lack.
+///
+/// The wavevector q is in the physical (parallel) space, but the
+/// displacement is in the internal (perpendicular) space. This
+/// cross-space coupling is what makes phasons unique to quasicrystals.
+pub fn phason_wave(
+    q: [f64; 2],
+    polarization: [f64; 2],
+    amplitude: f64,
+    phase: f64,
+) -> impl Fn([f64; 2]) -> [f64; 2] {
+    move |x| {
+        let arg = q[0] * x[0] + q[1] * x[1] + phase;
+        let s = amplitude * arg.sin();
+        [s * polarization[0], s * polarization[1]]
+    }
+}
+
+/// Structure factor with phason form factor.
+///
+/// S(k∥, k⊥) = |Σ_n exp(i k∥·r_n) · exp(i k⊥·u(r_n))|²
+///
+/// where:
+/// - r_n = π∥(n) are vertex physical positions
+/// - u is the phason displacement field
+/// - k∥ is the physical scattering vector
+/// - k⊥ is the internal component of the scattering vector
+///
+/// The second phase factor exp(i k⊥·u) is the **phason form factor**
+/// of quasicrystal diffraction theory. For a Bragg reflection indexed
+/// by integers m = (m₀,...,m₄), the scattering vector has both
+/// components: k∥ = Σ mₖ ζₖ and k⊥ = Σ mₖ ζₖ². The phason form
+/// factor broadens the Bragg peak at fixed k∥ by an amount proportional
+/// to |k⊥| — peaks with large internal components broaden more.
+///
+/// ## References
+///
+/// - Cahn, J. W., Shechtman, D., & Gratias, D. (1986). "Indexing of
+///   icosahedral quasiperiodic crystals." *Journal of Materials Research*,
+///   1(1), 13–26.
+/// - Jaric, M. V., & Nelson, D. R. (1988). "Diffuse scattering from
+///   quasicrystals." *Physical Review B*, 37(10), 4458.
+pub fn phason_structure_factor(
+    patch: &[(Z5Coord, Layer)],
+    k_parallel: [f64; 2],
+    k_perp: [f64; 2],
+    phason: &PhasonField,
+) -> f64 {
+    let mut re = 0.0f64;
+    let mut im = 0.0f64;
+    for (coord, _) in patch {
+        let r = coord.physical();
+        let u = phason([r.0, r.1]);
+        let kr = k_parallel[0] * r.0 + k_parallel[1] * r.1;
+        let ku = k_perp[0] * u[0] + k_perp[1] * u[1];
+        let phase = kr + ku;
+        re += phase.cos();
+        im += phase.sin();
+    }
+    re * re + im * im
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -619,5 +784,163 @@ mod tests {
                 );
             }
         }
+    }
+
+    // ---- Phason dynamics tests ----
+
+    #[test]
+    fn phason_zero_field_recover_original() {
+        let window = LayeredWindow::penrose();
+        let original = penrose_patch_p3(&window, 3);
+        let zero = |_: [f64; 2]| [0.0, 0.0];
+        let phason_patch = phason_patch_p3(&window, 3, &zero);
+
+        assert_eq!(
+            original.len(),
+            phason_patch.len(),
+            "zero phason field should give identical patch"
+        );
+        for ((c1, l1), (c2, l2)) in original.iter().zip(phason_patch.iter()) {
+            assert_eq!(c1, c2);
+            assert_eq!(l1, l2);
+        }
+    }
+
+    #[test]
+    fn phason_strain_changes_acceptance() {
+        let window = LayeredWindow::penrose();
+        let original = penrose_patch_p3(&window, 3);
+
+        // Small isotropic strain in internal space
+        let strain = uniform_strain([[1.0, 0.0], [0.0, 1.0]], 0.05);
+        let strained = phason_patch_p3(&window, 3, &strain);
+
+        // Strain should change the vertex set (some enter, some leave)
+        // but not too dramatically for small epsilon
+        let orig_set: std::collections::HashSet<_> = original.iter().map(|(c, _)| *c).collect();
+        let strain_set: std::collections::HashSet<_> = strained.iter().map(|(c, _)| *c).collect();
+
+        let common = orig_set.intersection(&strain_set).count();
+        let ratio = common as f64 / original.len() as f64;
+
+        // Most vertices should be common (small strain)
+        assert!(
+            ratio > 0.5,
+            "too few common vertices: {:.1}% (strain too large?)",
+            ratio * 100.0
+        );
+        // But not all — the strain should have some effect
+        assert!(
+            common < orig_set.len(),
+            "strain had no effect: all vertices identical"
+        );
+    }
+
+    #[test]
+    fn phason_wave_phase_dependence() {
+        let window = LayeredWindow::penrose();
+
+        let q = [1.0, 0.5];
+        let pol = [1.0, 0.0];
+
+        let wave0 = phason_wave(q, pol, 0.1, 0.0);
+        let wave1 = phason_wave(q, pol, 0.1, std::f64::consts::PI);
+
+        let patch0 = phason_patch_p3(&window, 3, &wave0);
+        let patch1 = phason_patch_p3(&window, 3, &wave1);
+
+        // Different phases should give different vertex sets
+        let set0: std::collections::HashSet<_> = patch0.iter().map(|(c, _)| *c).collect();
+        let set1: std::collections::HashSet<_> = patch1.iter().map(|(c, _)| *c).collect();
+
+        // They should differ (the wave samples different displacements)
+        let common = set0.intersection(&set1).count();
+        assert!(
+            common < set0.len() || set0.len() != set1.len(),
+            "different phases gave identical patches"
+        );
+    }
+
+    #[test]
+    fn phason_structure_factor_zero_field() {
+        let window = LayeredWindow::penrose();
+        let patch = penrose_patch_p3(&window, 3);
+
+        let zero = |_: [f64; 2]| [0.0, 0.0];
+        let k_par = [1.0, 0.0];
+        let k_perp = [0.5, 0.0];
+
+        let s_phason = phason_structure_factor(&patch, k_par, k_perp, &zero);
+
+        // With zero phason field, this equals the direct structure factor
+        let mut re = 0.0f64;
+        let mut im = 0.0f64;
+        for (coord, _) in &patch {
+            let r = coord.physical();
+            let phase = k_par[0] * r.0 + k_par[1] * r.1;
+            re += phase.cos();
+            im += phase.sin();
+        }
+        let s_direct = re * re + im * im;
+
+        assert!(
+            (s_phason - s_direct).abs() < 1e-10,
+            "zero phason S(k) = {}, direct = {}",
+            s_phason,
+            s_direct
+        );
+    }
+
+    #[test]
+    fn phason_structure_factor_scales_with_amplitude() {
+        let window = LayeredWindow::penrose();
+        let patch = penrose_patch_p3(&window, 3);
+
+        let k_par = [1.0, 0.0];
+        let k_perp = [0.5, 0.3];
+
+        let zero = |_: [f64; 2]| [0.0, 0.0];
+        let small = phason_wave([0.5, 0.5], [1.0, 0.0], 0.01, 0.0);
+        let large = phason_wave([0.5, 0.5], [1.0, 0.0], 1.0, 0.0);
+
+        let s0 = phason_structure_factor(&patch, k_par, k_perp, &zero);
+        let s_small = phason_structure_factor(&patch, k_par, k_perp, &small);
+        let s_large = phason_structure_factor(&patch, k_par, k_perp, &large);
+
+        // Small phason: small deviation from perfect peak
+        assert!(
+            (s_small - s0).abs() < s0 * 0.1,
+            "small phason changed S(k) too much: {} vs {}",
+            s_small,
+            s0
+        );
+
+        // Large phason: the structure factor must change by more than
+        // floating-point noise. The exact magnitude is geometry-dependent
+        // (some k points are phason-insensitive nodes), but a large
+        // phason field must have a nonzero effect.
+        let diff = (s_large - s0).abs();
+        assert!(
+            diff > 1e-10,
+            "large phason amplitude had no effect: s0={}, s_large={}",
+            s0,
+            s_large
+        );
+
+        // The phason form factor should generally suppress peak intensity
+        // (disorder broadens Bragg peaks), though at specific k points
+        // it can enhance. What matters: s_large ≠ s0.
+    }
+
+    #[test]
+    fn phason_structure_factor_positive() {
+        let window = LayeredWindow::penrose();
+        let patch = penrose_patch_p3(&window, 3);
+
+        let wave = phason_wave([1.0, 0.0], [1.0, 1.0], 0.2, 0.0);
+        let s = phason_structure_factor(&patch, [2.0, 0.0], [1.0, 0.0], &wave);
+
+        assert!(s >= 0.0, "structure factor must be non-negative");
+        assert!(s.is_finite(), "structure factor must be finite");
     }
 }
