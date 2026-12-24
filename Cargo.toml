@@ -1,6 +1,6 @@
 [package]
 name = "phi-lattice"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Sparse tensor algebra on the A4 lattice — Penrose cut-and-project fields, exact Z[phi] arithmetic, layered P3 windows, substitution dynamics, graph Laplacians, and window-space spectral methods"
 license = "MIT"
