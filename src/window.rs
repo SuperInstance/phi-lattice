@@ -122,20 +122,17 @@ impl PentagonWindow {
     /// in ℝ² (Stokes' theorem applied to the indicator function):
     ///
     /// ```text
-    /// Ŵ(k) = (i/||k||²) Σⱼ (k × dⱼ) · ∫ₑⱼ e^(ik·x) dx
+    /// Ŵ(k) = (1/(i‖k‖²)) Σⱼ (k × dⱼ) · sinc(k·dⱼ / 2) · e^{ik·mⱼ}
     /// ```
     ///
-    /// where the integral along edge j with endpoints vⱼ, vⱼ₊₁ evaluates
-    /// to:
-    /// ```text
-    /// ∫ₑⱼ e^(ik·x) dx = (e^(ik·vⱼ₊₁) − e^(ik·vⱼ)) / (ik · dⱼ)
-    /// ```
+    /// where dⱼ = vⱼ₊₁ − vⱼ is edge j, mⱼ = (vⱼ + vⱼ₊₁)/2 is its
+    /// midpoint, × is the 2D scalar cross product, and sinc(x) = sin(x)/x
+    /// with sinc(0) = 1.
     ///
-    /// Combining and simplifying gives the implemented formula:
-    /// ```text
-    /// Ŵ(k) = (1/||k||²) Σⱼ (k × dⱼ) (e^(ik·vⱼ₊₁) − e^(ik·vⱼ)) / (k · dⱼ)
-    /// ```
-    /// where dⱼ = vⱼ₊₁ − vⱼ is edge j, and × is the 2D scalar cross product.
+    /// The sinc form is numerically stable at grazing incidence (k·dⱼ → 0),
+    /// where the equivalent edge-integral form  (e^{ik·dⱼ} − 1)/(ik·dⱼ)
+    /// degenerates.  At grazing incidence the edge contribution reduces to
+    /// the finite limit e^{ik·mⱼ} · (k × dⱼ), not zero.
     ///
     /// At k = 0 this equals the polygon area (verified in tests).
     /// Returns the complex result as (real, imaginary).
@@ -163,24 +160,20 @@ impl PentagonWindow {
             let dy = y2 - y1;
 
             let k_dot_d = kx * dx + ky * dy;
-            if k_dot_d.abs() < 1e-30 {
-                continue; // grazing incidence — measure-zero, skip
-            }
-
             let k_cross_d = kx * dy - ky * dx;
 
-            let phase1 = kx * x1 + ky * y1;
-            let phase2 = kx * x2 + ky * y2;
-            let (cos1, sin1) = phase1.sin_cos();
-            let (cos2, sin2) = phase2.sin_cos();
+            let mx = (x1 + x2) / 2.0;
+            let my = (y1 + y2) / 2.0;
+            let phase = kx * mx + ky * my;
+            let (cos_p, sin_p) = phase.sin_cos();
+            let snc = sinc(k_dot_d / 2.0);
 
-            let diff_re = cos2 - cos1;
-            let diff_im = sin2 - sin1;
-
-            // (k × dⱼ) / (k · dⱼ) × (e^(ik·vⱼ₊₁) − e^(ik·vⱼ)) / ||k||²
-            let factor = k_cross_d / k_dot_d / k_sq;
-            re += factor * diff_re;
-            im += factor * diff_im;
+            // Cⱼ = (1/(i·‖k‖²)) · (k × dⱼ) · sinc(k·dⱼ/2) · e^{ik·mⱼ}
+            //    = (−i/‖k‖²) · (k × dⱼ) · sinc(k·dⱼ/2) · (cos φ + i·sin φ)
+            // Multiplying by −i: (a + bi)(−i) = b − ai
+            let factor = k_cross_d * snc / k_sq;
+            re += factor * sin_p;
+            im -= factor * cos_p;
         }
 
         (re, im)
@@ -241,6 +234,16 @@ pub fn penrose_patch(window: &PentagonWindow, root_radius: i32) -> Vec<LatticeCo
         }
     }
     accepted
+}
+
+/// The cardinal sine, sinc(x) = sin(x)/x, with the removable singularity
+/// at x = 0 resolved to sinc(0) = 1.  Numerically stable for all x.
+fn sinc(x: f64) -> f64 {
+    if x.abs() < 1e-15 {
+        1.0
+    } else {
+        x.sin() / x
+    }
 }
 
 /// Map a physical-space wavevector to its internal-space conjugate.

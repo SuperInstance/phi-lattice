@@ -284,8 +284,7 @@ mod tests {
     fn p3_patch_all_layers_present() {
         let window = LayeredWindow::penrose();
         let patch = penrose_patch_p3(&window, 3);
-        let layers: std::collections::HashSet<u8> =
-            patch.iter().map(|(_, l)| l.0).collect();
+        let layers: std::collections::HashSet<u8> = patch.iter().map(|(_, l)| l.0).collect();
         assert!(layers.contains(&1));
         assert!(layers.contains(&2));
         assert!(layers.contains(&3));
