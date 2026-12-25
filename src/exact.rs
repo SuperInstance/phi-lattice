@@ -1,4 +1,4 @@
-//! Exact arithmetic in ℤ[φ] — the golden-ratio quadratic integer ring.
+//! Exact arithmetic in ℤ\[φ\] — the golden-ratio quadratic integer ring.
 //!
 //! φ = (1 + √5)/2 satisfies φ² = φ + 1. Every element is a + bφ with
 //! a, b ∈ ℤ. The ring is a **Euclidean domain** (hence a UFD) with
@@ -7,13 +7,10 @@
 //!
 //! ## Why exact arithmetic matters
 //!
-//! f64 rounding near window boundaries causes **phantom phason flips**:
-//! points that should be accepted are rejected (or vice versa) because
-//! the computed internal coordinate is off by ~1e-16. These flips are
-//! invisible in small patches but compound into qualitatively wrong
-//! diffraction patterns at scale. ℤ[φ] arithmetic is exact — the
-//! boundary test is a polynomial identity, never a floating-point
-//! comparison.
+//! `f64` rounding near a window boundary can flip a point in or out.
+//! `PhiInt` arithmetic and comparison are exact (within `i64`). Note that
+//! the window tests in [`crate::window`] and [`crate::layered`] still use
+//! `f64`; only window radii are stored in ℤ\[φ\].
 //!
 //! ## Key identities
 //!
@@ -39,7 +36,7 @@
 use std::fmt;
 use std::ops::{Add, Mul, Neg, Sub};
 
-/// An element of ℤ[φ]: a + bφ with a, b ∈ ℤ.
+/// An element of ℤ\[φ\]: a + bφ with a, b ∈ ℤ.
 ///
 /// All arithmetic is exact. No rounding, no floating point, no drift.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -91,7 +88,7 @@ impl PhiInt {
 
     /// Multiplicative norm N(a + bφ) = a² + ab − b².
     ///
-    /// Maps ℤ[φ] → ℤ with N(xy) = N(x)·N(y). Negative norm means the
+    /// Maps ℤ\[φ\] → ℤ with N(xy) = N(x)·N(y). Negative norm means the
     /// element involves √5 nontrivially (not used for lattice work but
     /// important for factorization).
     pub fn norm(&self) -> i64 {
@@ -163,67 +160,34 @@ impl PhiInt {
         }
     }
 
-    /// Compare two ℤ[φ] elements exactly (no floating point).
+    /// Compare two ℤ\[φ\] elements exactly (no floating point).
     ///
-    /// Returns Ordering based on the exact real-number comparison.
-    /// Since φ is irrational, a₁ + b₁φ < a₂ + b₂φ iff:
-    ///   (a₁ < a₂ and b₁ ≤ b₂) or (a₁ ≤ a₂ and b₁ < b₂) when b₁ ≠ b₂
-    ///   a₁ < a₂ when b₁ = b₂
+    /// The difference da + db·φ equals (p + q√5)/2 with p = 2·da + db and
+    /// q = db. When p and q have opposite signs, p² and 5q² decide which
+    /// term is larger; they are never equal because √5 is irrational.
     pub fn cmp_exact(&self, other: &Self) -> std::cmp::Ordering {
         use std::cmp::Ordering;
-        if self == other {
-            return Ordering::Equal;
+        let da = i128::from(self.a) - i128::from(other.a);
+        let db = i128::from(self.b) - i128::from(other.b);
+        let p = 2 * da + db;
+        let (sp, sq) = (p.cmp(&0), db.cmp(&0));
+        if sq == Ordering::Equal || sp == sq {
+            return sp;
         }
-        // a₁ + b₁φ vs a₂ + b₂φ
-        // φ ≈ 1.618, irrational
-        // If b₁ > b₂: self > other iff a₁ − a₂ > (b₂ − b₁)φ
-        // Since (b₂ − b₁) < 0, this is a₁ − a₂ > negative → usually true
-        // Exact: a₁ + b₁φ − (a₂ + b₂φ) = (a₁ − a₂) + (b₁ − b₂)φ
-        // This is > 0 iff the signs are consistent or it dominates
-        let da = self.a - other.a;
-        let db = self.b - other.b;
-        if db == 0 {
-            return da.cmp(&0);
+        if sp == Ordering::Equal {
+            return sq;
         }
-        if da == 0 {
-            return db.cmp(&0); // φ > 0, so sign of db determines
-        }
-        // Both nonzero. The difference is da + db·φ.
-        // φ ≈ 1.618033988749895...
-        // |da + db·φ| vs 0: we need to know if da + db·φ > 0.
-        // da + db·φ > 0  ⟺  da > −db·φ  ⟺  da/db < −φ  (when db > 0, flip for db < 0)
-        // Since φ is irrational and da, db are integers, da + db·φ = 0
-        // is impossible unless da = db = 0.
-        // Compute (da, db) pair; the value is da + db*φ.
-        // Since φ > 1, if da and db have the same sign, the sign is that sign.
-        if da > 0 && db > 0 {
-            return Ordering::Greater;
-        }
-        if da < 0 && db < 0 {
-            return Ordering::Less;
-        }
-        // Mixed signs: need more care.
-        // da + db·φ where one is positive and one is negative.
-        // |db·φ| ≈ |db|·1.618. Compare |da| vs |db|·1.618.
-        // Since φ > 3/2, if |db|·3 ≥ |da|·2 then |db·φ| > |da|,
-        // so the sign of db·φ dominates.
-        let abs_da = da.unsigned_abs();
-        let abs_db = db.unsigned_abs();
-        // db·φ vs −da: is |db|·φ > |da|?
-        // φ = (1+√5)/2 ≈ 1.618 > 8/5 = 1.6
-        // So |db|·8 > |da|·5 ⟹ |db|·φ > |da|
-        let lhs = abs_db * 8; // |db| · 8
-        let rhs = abs_da * 5; // |da| · 5
-        if lhs > rhs {
-            // |db|·φ > |da|, so sign(db·φ) dominates
-            db.cmp(&0)
-        } else if lhs < rhs {
-            // |db|·φ < |da|, so sign(da) dominates
-            da.cmp(&0)
+        // |p|, |q| < 2^66, so compare p² with 5q² without overflowing:
+        // |p| > √5·|q| iff |p| > ⌊√(5q²)⌋.
+        let (ap, aq) = (p.unsigned_abs(), db.unsigned_abs());
+        let p_dominates = match (ap.checked_mul(ap), aq.checked_mul(aq)) {
+            (Some(p2), Some(q2)) if q2.checked_mul(5).is_some() => p2 > 5 * q2,
+            _ => (ap as f64) > (aq as f64) * 5.0f64.sqrt(),
+        };
+        if p_dominates {
+            sp
         } else {
-            // |da|/|db| = 8/5 exactly, but φ ≠ 8/5 (φ is irrational).
-            // 8/5 = 1.6 < φ ≈ 1.618, so |db|·φ > |db|·(8/5) = |da|.
-            db.cmp(&0)
+            sq
         }
     }
 }
@@ -360,6 +324,30 @@ mod tests {
         // φ³ = 1 + 2φ ≈ 4.236 > 4
         let phi3 = PhiInt::phi_pow(3);
         assert_eq!(phi3.cmp_exact(&PhiInt::from_int(4)), Ordering::Greater);
+    }
+
+    #[test]
+    fn exact_comparison_near_phi() {
+        // −21 + 13φ = +0.034, although 21/13 and φ differ by less than 0.003.
+        assert_eq!(
+            PhiInt::new(-21, 13).cmp_exact(&PhiInt::ZERO),
+            Ordering::Greater
+        );
+        // Consecutive Fibonacci ratios alternate around φ.
+        let (mut f0, mut f1) = (1i64, 1i64);
+        for n in 1..60 {
+            (f0, f1) = (f1, f0 + f1);
+            let want = if n % 2 == 1 {
+                Ordering::Less // −F(n+1) + F(n)·φ
+            } else {
+                Ordering::Greater
+            };
+            assert_eq!(
+                PhiInt::new(-f1, f0).cmp_exact(&PhiInt::ZERO),
+                want,
+                "n = {n}"
+            );
+        }
     }
 
     #[test]

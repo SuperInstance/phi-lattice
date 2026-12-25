@@ -25,6 +25,11 @@ jobs:
         run: cargo test --verbose
       - name: Run tests (release)
         run: cargo test --release --verbose
+      - name: Run examples
+        run: |
+          cargo run --release --example validate
+          cargo run --release --example diffraction_peaks
+          cargo run --release --example spectral_compare
 
   clippy:
     runs-on: ubuntu-latest
@@ -34,7 +39,7 @@ jobs:
         with:
           components: clippy
       - name: Clippy
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
 
   fmt:
     runs-on: ubuntu-latest

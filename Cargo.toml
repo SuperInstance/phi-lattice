@@ -1,8 +1,8 @@
 [package]
 name = "phi-lattice"
-version = "0.5.2"
+version = "0.6.0"
 edition = "2021"
-description = "Sparse tensor algebra on the A4 lattice — Penrose cut-and-project fields, exact Z[phi] arithmetic, layered P3 windows, substitution dynamics, graph Laplacians, and window-space spectral methods"
+description = "Sparse fields and operators on quasilattices — Penrose P3 cut-and-project and diffraction, exact Z[phi] arithmetic, layered P3 windows, substitution dynamics, graph Laplacians, and window-space spectral methods"
 license = "MIT"
 keywords = ["quasicrystal", "penrose", "aperiodic", "lattice", "tensor"]
 categories = ["science", "mathematics", "data-structures"]

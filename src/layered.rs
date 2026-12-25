@@ -29,17 +29,17 @@
 //!
 //! ## The four windows
 //!
-//! From de Bruijn's pentagrid construction, the layer index determines
-//! which of four pentagonal windows the internal coordinate must fall
-//! into. The pentagons W₁, W₂, W₃, W₄ are related by the substitution
-//! (scaling by φ):
+//! From de Bruijn's pentagrid construction (Baake & Grimm §7.3), with
+//! P the regular pentagon whose vertices are the 5th roots of unity and
+//! φ the golden ratio, the windows for γ = 1, 2, 3, 4 are
 //!
 //! ```text
-//! W_γ = φ^(γ−1) · W₁  (up to translation)
+//! V₁ = P,   V₂ = −φP,   V₃ = φP,   V₄ = −P
 //! ```
 //!
-//! where W₁ is the unit pentagon. This gives the self-similarity that
-//! makes the tiling Penrose rather than merely quasiperiodic.
+//! All four share one small **generic offset** (see [`GENERIC_OFFSET`]).
+//! Without it, lattice points land exactly on window boundaries and the
+//! accepted set is not a tiling.
 //!
 //! ## References
 //!
@@ -85,13 +85,13 @@ impl Layer {
     }
 }
 
-/// A regular pentagon window with exact ℤ[φ] geometry.
+/// A regular pentagon window with an exact ℤ\[φ\] circumradius.
 ///
 /// The pentagon is centered at origin with circumradius R.
 /// Vertices at angles 2πk/5 from the positive x-axis.
 #[derive(Debug, Clone)]
 pub struct Pentagon {
-    /// Circumradius as exact ℤ[φ].
+    /// Circumradius as exact ℤ\[φ\].
     pub radius: PhiInt,
     /// Rotation offset in radians.
     pub rotation: f64,
@@ -116,8 +116,8 @@ impl Pentagon {
 
     /// Whether a point (x, y) in internal space is inside this pentagon.
     ///
-    /// Uses exact ℤ[φ] arithmetic for the boundary test — no floating
-    /// point comparisons at the boundary.
+    /// This is an `f64` test: only the radius is stored exactly. Keep
+    /// lattice points away from boundaries with a generic window offset.
     pub fn contains(&self, x: f64, y: f64) -> bool {
         // Convert to polar coordinates
         let r = (x * x + y * y).sqrt();
@@ -133,9 +133,9 @@ impl Pentagon {
         r <= boundary
     }
 
-    /// Exact boundary test: is the point exactly on the boundary?
+    /// Boundary test: is the point on the boundary, to `f64` tolerance?
     ///
-    /// This requires the point coordinates to be representable in ℤ[φ].
+    /// This requires the point coordinates to be representable in ℤ\[φ\].
     /// Returns Some(true) if on boundary, Some(false) if strictly inside
     /// or outside, None if the point cannot be represented exactly.
     pub fn boundary_test(&self, x: &PhiInt, y: &PhiInt) -> Option<bool> {
@@ -175,31 +175,45 @@ impl Pentagon {
     }
 }
 
+/// Internal-space shift applied to all four windows of
+/// [`LayeredWindow::penrose`].
+///
+/// Any shift that keeps lattice points off the window boundaries gives a
+/// Penrose tiling (in the same local-isomorphism class). A zero shift
+/// does not: points such as e₀ sit exactly on a pentagon vertex.
+pub const GENERIC_OFFSET: (f64, f64) = (1.414_213e-4, 1.732_051e-4);
+
 /// Layered acceptance window for Penrose P3.
 ///
 /// Four pentagons, one per valid layer γ ∈ {1, 2, 3, 4}.
 /// A Z⁵ lattice point is accepted iff:
 /// 1. Its layer γ is nonzero, AND
-/// 2. Its internal coordinate π⊥(n) falls inside pentagon W_γ.
+/// 2. Its internal coordinate π⊥(n), minus the common offset, falls
+///    inside pentagon W_γ.
 #[derive(Debug, Clone)]
 pub struct LayeredWindow {
     /// The four pentagons, indexed by γ − 1 (i.e., W₁ is at index 0).
     pub pentagons: [Pentagon; 4],
+    /// Common internal-space shift of the four windows.
+    pub offset: (f64, f64),
 }
 
 impl LayeredWindow {
-    /// Standard Penrose P3 layered window.
-    ///
-    /// The four pentagons have circumradii in geometric progression
-    /// with ratio φ: R_γ = φ^(γ−1) · R₁.
+    /// Standard Penrose P3 layered window: V₁ = P, V₂ = −φP, V₃ = φP,
+    /// V₄ = −P, shifted by [`GENERIC_OFFSET`].
     pub fn penrose() -> Self {
+        let turned = |mut p: Pentagon| {
+            p.rotation = std::f64::consts::PI;
+            p
+        };
         Self {
             pentagons: [
-                Pentagon::phi_scaled(0), // W₁: R = 1
-                Pentagon::phi_scaled(1), // W₂: R = φ
-                Pentagon::phi_scaled(2), // W₃: R = φ²
-                Pentagon::phi_scaled(3), // W₄: R = φ³
+                Pentagon::phi_scaled(0),
+                turned(Pentagon::phi_scaled(1)),
+                Pentagon::phi_scaled(1),
+                turned(Pentagon::phi_scaled(0)),
             ],
+            offset: GENERIC_OFFSET,
         }
     }
 
@@ -210,7 +224,7 @@ impl LayeredWindow {
             return false;
         }
         let pentagon = &self.pentagons[layer.index() - 1];
-        pentagon.contains(internal.0, internal.1)
+        pentagon.contains(internal.0 - self.offset.0, internal.1 - self.offset.1)
     }
 
     /// The layer of a Z⁵ coordinate.

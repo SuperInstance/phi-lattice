@@ -1,4 +1,8 @@
-//! Acceptance windows and exact diffraction for Penrose cut-and-project.
+//! A single pentagonal window on the sum-zero lattice, and its diffraction.
+//!
+//! **This is not the Penrose tiling.** One window on the A₄ lattice gives a
+//! related pentagonal quasilattice. The Penrose P3 rhomb tiling needs four
+//! windows on Z⁵: see [`crate::p3`].
 //!
 //! The acceptance window selects which lattice points become tile
 //! vertices. For the A₄ → Penrose construction, the window is a regular
@@ -186,7 +190,10 @@ impl PentagonWindow {
     }
 }
 
-/// Generate a Penrose tiling patch by cut-and-project.
+/// Generate a pentagonal quasilattice patch by cut-and-project.
+///
+/// Despite the name this is not the Penrose tiling; for that use
+/// [`crate::p3::penrose_patch_p3`].
 ///
 /// Enumerates A₄ lattice points in root-coordinates, selects those
 /// whose internal projection falls within the window, and returns the
@@ -269,19 +276,26 @@ pub fn conjugate_wavevector(h: &[i32; 5]) -> (f64, f64) {
 /// Compute the diffraction pattern of a Penrose patch at reciprocal
 /// lattice points indexed by h.
 ///
-/// Returns a list of (h, k⊥, intensity) where intensity = |Ŵ(k⊥)|².
+/// This is the diffraction of the single-window set of [`penrose_patch`]
+/// (for the Penrose P3 tiling see [`crate::p3::bragg_amplitude`]). The
+/// reflection indexed by h lies at k∥ = (4π/5) Σ hⱼζʲ and has intensity
+/// |Ŵ(k⊥)|² with k⊥ = (4π/5) · [`conjugate_wavevector`]`(h)`. Divide by
+/// `area()²` to normalise h = 0 to 1.
+///
+/// Returns a list of (h, intensity, intensity); the value is repeated for
+/// backward compatibility of the tuple shape.
 pub fn diffraction_pattern(
     window: &PentagonWindow,
     h_list: &[[i32; 5]],
 ) -> Vec<([i32; 5], f64, f64)> {
+    let scale = 4.0 * PI / 5.0;
     h_list
         .iter()
         .map(|&h| {
             let (kx, ky) = conjugate_wavevector(&h);
-            let intensity = window.diffraction_intensity(kx, ky);
+            let intensity = window.diffraction_intensity(scale * kx, scale * ky);
             (h, intensity, intensity)
         })
-        .map(|(h, i1, _)| (h, i1, i1)) // keep signature clean
         .collect()
 }
 
@@ -383,6 +397,35 @@ mod tests {
                 w.accepts(c.internal()),
                 "point {:?} accepted but not in window",
                 c.as_array()
+            );
+        }
+    }
+
+    #[test]
+    fn diffraction_pattern_matches_direct_sum() {
+        let w = PentagonWindow::unit();
+        let points: Vec<_> = penrose_patch(&w, 12)
+            .iter()
+            .map(|c| c.physical())
+            .filter(|p| p.x.hypot(p.y) < 11.0)
+            .collect();
+        let k_scale = 4.0 * PI / 5.0;
+        for h in [[1, -1, 0, 0, 0], [1, 0, -1, 0, 0], [1, 1, -1, -1, 0]] {
+            let (mut re, mut im) = (0.0, 0.0);
+            for p in &points {
+                let (x, y) = {
+                    let c = LatticeCoord::new(h).unwrap().physical();
+                    (c.x, c.y)
+                };
+                let (s, c) = (k_scale * (x * p.x + y * p.y)).sin_cos();
+                re += c;
+                im += s;
+            }
+            let direct = (re * re + im * im) / (points.len() as f64).powi(2);
+            let formula = diffraction_pattern(&w, &[h])[0].1 / w.area().powi(2);
+            assert!(
+                (direct - formula).abs() < 0.03,
+                "h={h:?}: direct {direct:.3}, formula {formula:.3}"
             );
         }
     }

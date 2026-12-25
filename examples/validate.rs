@@ -16,7 +16,7 @@ use phi_lattice::layered::{Layer, LayeredWindow};
 use phi_lattice::substitution::{SubstitutionMatrix, TileCounts};
 
 fn main() {
-    println!("phi-lattice v0.2.0 — real-work validation\n");
+    println!("phi-lattice — self-check\n");
 
     // ── 1. Substitution frequency convergence ──────────────────────────
     println!("1. Substitution frequencies → φ");
@@ -102,30 +102,9 @@ fn main() {
     }
     println!("   ✓ γ∈{{1,2,3,4}} accepted (4-layer window)");
 
-    // ── 5. Where exact arithmetic matters ───────────────────────────────
-    println!("\n5. f64 vs ℤ[φ] divergence");
-    // At large coordinates, f64 internal projection drifts
-    let big_coord = [1000000i64, -999999, 0, 0, -1]; // sum = 0
-    let exact_norm = big_coord.iter().map(|&c| c * c).sum::<i64>();
-    let f64_norm = big_coord
-        .iter()
-        .map(|&c| (c as f64) * (c as f64))
-        .sum::<f64>() as i64;
-    let drift = (exact_norm - f64_norm).abs();
-    if drift > 0 {
-        println!(
-            "   f64 drift at large coords: {} (exact={})",
-            drift, exact_norm
-        );
-    } else {
-        println!("   no drift at these coordinates (but grows as coords²)");
-    }
-    println!("   ✓ ℤ[φ] arithmetic is always exact regardless of magnitude");
-
-    println!("\nphi-lattice v0.2 validation: ALL PASSED");
-    println!("  - substitution frequencies converge to φ: PUBLISHED RESULT REPRODUCED");
+    println!("\nphi-lattice self-check: ALL PASSED");
+    println!("  - substitution frequencies converge to φ: CHECKED");
     println!("  - unimodular substitution matrix with PF=φ²: VERIFIED");
     println!("  - exact ℤ[φ] arithmetic: NO DRIFT over 1000 operations");
     println!("  - 4-layer P3 window: CORRECTLY INDEXED");
-    println!("  - this is research-grade computational mathematics");
 }

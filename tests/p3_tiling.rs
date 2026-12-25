@@ -44,51 +44,132 @@ fn p3_all_four_layers_present() {
 }
 
 #[test]
-fn p3_layer_frequency_phi_weighted() {
-    // Layer γ uses window W_γ = φ^(γ−1) · W₁ (linear scale).
-    // Acceptance probability ∝ window AREA ∝ φ^(2(γ−1)).
-    // Expected ratios: 1 : φ² : φ⁴ : φ⁶
-    let patch = test_patch(4);
+fn p3_layer_frequencies_follow_window_areas() {
+    // Windows are P, −φP, φP, −P, so vertex frequencies are 1 : φ² : φ² : 1.
     let mut counts = [0usize; 5];
-    for (_, layer) in &patch {
-        counts[layer.index()] += 1;
+    for (coord, layer) in &test_patch(6) {
+        let (x, y) = coord.physical();
+        if x.hypot(y) < 11.0 {
+            counts[layer.index()] += 1;
+        }
     }
-
-    let phi: f64 = (1.0 + 5.0f64.sqrt()) / 2.0;
-    let phi_sq = phi * phi; // ≈ 2.618
-    let phi_4 = phi_sq * phi_sq; // ≈ 6.854
-    let phi_6 = phi_4 * phi_sq; // ≈ 17.94
-
-    let weights = [0.0f64, 1.0, phi_sq, phi_4, phi_6];
-    let total_weight: f64 = weights.iter().sum();
-    let total: usize = counts[1..=4].iter().sum();
-
-    for layer in 1..=4usize {
-        let expected_frac = weights[layer] / total_weight;
-        let actual_frac = counts[layer] as f64 / total as f64;
-        // Allow 50% deviation from expected (finite patch + boundary effects)
+    let phi_sq = (3.0 + 5.0f64.sqrt()) / 2.0;
+    let total: usize = counts.iter().sum();
+    for (layer, weight) in [(1, 1.0), (2, phi_sq), (3, phi_sq), (4, 1.0)] {
+        let expected = weight / (2.0 + 2.0 * phi_sq);
+        let actual = counts[layer] as f64 / total as f64;
         assert!(
-            actual_frac > expected_frac * 0.5,
-            "Layer {} underrepresented: expected ~{:.1}%, got {:.1}%",
-            layer,
-            expected_frac * 100.0,
-            actual_frac * 100.0
-        );
-        assert!(
-            actual_frac < expected_frac * 1.5 + 0.01,
-            "Layer {} overrepresented: expected ~{:.1}%, got {:.1}%",
-            layer,
-            expected_frac * 100.0,
-            actual_frac * 100.0
+            (actual - expected).abs() < 0.03,
+            "layer {layer}: expected {expected:.3}, got {actual:.3}"
         );
     }
+}
 
-    // Also verify ordering: higher layers more frequent
-    assert!(
-        counts[4] > counts[3] && counts[3] > counts[2] && counts[2] > counts[1],
-        "Layer frequencies must increase with layer index: {:?}",
-        &counts[1..=4]
-    );
+/// The defining property of a rhomb tiling: going round any vertex, each
+/// pair of consecutive unit edges closes into a rhomb, and the angles are
+/// multiples of 36° that add to 360°.
+#[test]
+fn p3_patch_is_a_rhomb_tiling() {
+    let patch = test_patch(5);
+    let (edges, _) = p3_edges(&patch);
+    let present: std::collections::HashSet<Z5Coord> = patch.iter().map(|(c, _)| *c).collect();
+    let mut nbrs = vec![Vec::new(); patch.len()];
+    for &(i, j) in &edges {
+        nbrs[i].push(j);
+        nbrs[j].push(i);
+    }
+    let (mut thick, mut thin) = (0usize, 0usize);
+    for (i, (v, _)) in patch.iter().enumerate() {
+        let (x, y) = v.physical();
+        if x.hypot(y) > 7.0 {
+            continue;
+        }
+        assert!(nbrs[i].len() >= 3, "vertex degree {} < 3", nbrs[i].len());
+        let angle = |j: usize| {
+            let (u, w) = patch[j].0.physical();
+            (w - y).atan2(u - x)
+        };
+        nbrs[i].sort_by(|&a, &b| angle(a).total_cmp(&angle(b)));
+        for k in 0..nbrs[i].len() {
+            let (a, b) = (nbrs[i][k], nbrs[i][(k + 1) % nbrs[i].len()]);
+            let turn = (angle(b) - angle(a)).rem_euclid(std::f64::consts::TAU);
+            let units = (turn / (std::f64::consts::PI / 5.0)).round() as i32;
+            assert!((1..=4).contains(&units), "corner of {units}×36°");
+            let (p, q, o) = (patch[a].0.as_array(), patch[b].0.as_array(), v.as_array());
+            let fourth = Z5Coord::new(std::array::from_fn(|m| p[m] + q[m] - o[m])).canonical();
+            assert!(present.contains(&fourth), "open rhomb at {o:?}");
+            if units == 2 || units == 3 {
+                thick += 1;
+            } else {
+                thin += 1;
+            }
+        }
+    }
+    let ratio = thick as f64 / thin as f64;
+    assert!((ratio - 1.618).abs() < 0.08, "thick/thin = {ratio}");
+}
+
+/// M·(tiling with offset −φs) is exactly the inflated tiling with offset s.
+#[test]
+fn p3_inflation_is_the_composed_tiling() {
+    let window = LayeredWindow::penrose();
+    let phi = (1.0 + 5.0f64.sqrt()) / 2.0;
+    let mut finer = window.clone();
+    finer.offset = (-phi * window.offset.0, -phi * window.offset.1);
+
+    let near = |c: &Z5Coord| {
+        let (x, y) = c.physical();
+        x.hypot(y) < 8.0
+    };
+    let composed: std::collections::HashSet<Z5Coord> = penrose_patch_p3(&finer, 5)
+        .iter()
+        .map(|(c, _)| {
+            let n = c.as_array();
+            Z5Coord::new(std::array::from_fn(|i| -(n[(i + 2) % 5] + n[(i + 3) % 5]))).canonical()
+        })
+        .filter(near)
+        .collect();
+    let inflated: std::collections::HashSet<Z5Coord> =
+        phi_lattice::p3::inflate_patch_p3(&window, 5)
+            .iter()
+            .map(|(c, _)| *c)
+            .filter(near)
+            .collect();
+    assert!(inflated.len() > 50);
+    assert_eq!(inflated, composed);
+}
+
+/// The closed-form Bragg amplitude agrees with a direct sum over vertices.
+#[test]
+fn p3_bragg_amplitude_matches_direct_sum() {
+    let window = LayeredWindow::penrose();
+    let points: Vec<(f64, f64)> = penrose_patch_p3(&window, 7)
+        .iter()
+        .map(|(c, _)| c.physical())
+        .filter(|p| p.0.hypot(p.1) < 13.0)
+        .collect();
+    for h in [
+        [1, 0, 0, 0, 0],
+        [1, 1, 0, 0, 0],
+        [1, 0, 0, 0, -1],
+        [1, 1, 0, -1, -1],
+        [2, 1, -1, -1, 0],
+    ] {
+        let (kx, ky) = phi_lattice::p3::bragg_wavevector(h);
+        let (mut re, mut im) = (0.0, 0.0);
+        for (x, y) in &points {
+            let (s, c) = (kx * x + ky * y).sin_cos();
+            re += c;
+            im += s;
+        }
+        let direct = (re * re + im * im).sqrt() / points.len() as f64;
+        let (a, b) = phi_lattice::p3::bragg_amplitude(&window, h);
+        let formula = a.hypot(b);
+        assert!(
+            (direct - formula).abs() < 0.03,
+            "h={h:?}: direct {direct:.3}, formula {formula:.3}"
+        );
+    }
 }
 
 #[test]

@@ -1,11 +1,8 @@
 //! Spectral methods on aperiodic lattice operators.
 //!
-//! The graph Laplacian of a Penrose tiling has a **Cantor-set spectrum** —
-//! the eigenvalues cluster into a fractal hierarchy of gaps with no
-//! band structure. This module provides the computational tools:
-//! Lanczos iteration for extremal eigenvalues, and level-spacing
-//! statistics that classify the spectral type (Poisson / intermediate /
-//! GOE).
+//! Lanczos iteration for eigenvalues of a lattice operator, and
+//! level-spacing statistics to compare a spectrum with the Poisson and
+//! random-matrix reference values.
 //!
 //! ## Mathematical background
 //!
@@ -31,12 +28,10 @@
 //! | GUE | ≈ 0.5996 | Extended / chaotic (broken TRS) |
 //! | GSE | ≈ 0.6762 | Extended / chaotic (spin-orbit) |
 //!
-//! Quasicrystal Laplacians are expected to show **intermediate**
-//! statistics — ⟨r⟩ between Poisson and GOE — reflecting eigenstates
-//! that are neither extended nor localized but live on a fractal
-//! support. This was observed numerically in the 3D Penrose tiling
-//! by Fujiwara, Arai, and Yamada (1988), and confirmed rigorously for
-//! the 1D Fibonacci Hamiltonian by Damanik, Embree, and Gorodetski.
+//! What a Penrose Laplacian does is subtler than one number. It has
+//! exactly degenerate, locally supported eigenstates, and a symmetric
+//! finite patch mixes independent symmetry sectors, which pushes ⟨r⟩
+//! towards Poisson. Separate the sectors before drawing conclusions.
 //!
 //! ## References
 //!
@@ -47,12 +42,9 @@
 //!   "Distribution of the ratio of consecutive level spacings in
 //!   random matrix ensembles." *Phys. Rev. Lett.*, 110, 084101.
 //!   [doi:10.1103/PhysRevLett.110.084101]
-//! - Fujiwara, T., Arai, M., & Yamada, H. (1988). "Localization of
-//!   wave functions in a Penrose lattice." *Phys. Rev. B*, 37,
-//!   4767–4769.
-//! - Damanik, D., Embree, M., & Gorodetski, A. (2008). "Spectral
-//!   properties of limit-periodic Schrödinger operators."
-//!   *Commun. Math. Phys.*, 284, 247–258.
+//! - Fujiwara, T., Arai, M., Tokihiro, T., & Kohmoto, M. (1988).
+//!   "Localized states and self-similar states of electrons on a
+//!   two-dimensional Penrose lattice." *Phys. Rev. B*, 37, 2797.
 
 use crate::operator::LatticeOperator;
 
@@ -64,23 +56,18 @@ use crate::operator::LatticeOperator;
 /// | Class | ⟨r⟩ | Physical meaning |
 /// |-------|-----|-----------------|
 /// | Poisson | 2 ln 2 − 1 ≈ 0.3863 | Localized / integrable |
-/// | Intermediate | 0.44 – 0.50 | Fractal / critical |
+/// | Intermediate | 0.44 – 0.50 | Between the two (a heuristic band) |
 /// | GOE | ≈ 0.5307 | Extended / chaotic |
 ///
 /// The classification thresholds 0.44 and 0.50 are chosen as the
 /// midpoints between the Poisson value (0.3863) and the lower bound
 /// of the intermediate regime (~0.45), and between the upper bound
 /// (~0.50) and the GOE value (0.5307), respectively.
-///
-/// Quasicrystal Laplacians are expected to show **intermediate**
-/// statistics — neither Poisson nor GOE — reflecting their fractal
-/// eigenstate structure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpectralClass {
     /// ⟨r⟩ < 0.44 — Poisson statistics (localized states).
     Poisson,
     /// 0.44 ≤ ⟨r⟩ ≤ 0.50 — intermediate / critical statistics.
-    /// Expected for quasicrystal spectra.
     Intermediate,
     /// ⟨r⟩ > 0.50 — GOE statistics (extended chaotic states).
     GOE,
@@ -100,7 +87,7 @@ pub struct LevelSpacing {
 /// Compute level-spacing statistics from sorted eigenvalues.
 ///
 /// Uses the Oganesyan–Huse ratio rₙ = min(δₙ, δₙ₋₁) / max(δₙ, δₙ₋₁)
-/// rather than the raw ratio δₙ/δₙ₋₁. The OH ratio is bounded in [0,1],
+/// rather than the raw ratio δₙ/δₙ₋₁. The OH ratio is bounded in `[0,1]`,
 /// distribution-free under unfolding errors, and has universal means
 /// that discriminate spectral classes (see `SpectralClass`).
 ///
@@ -109,10 +96,8 @@ pub struct LevelSpacing {
 /// Lanczos eigenvalues carry ~1e-10 relative error, creating spurious
 /// near-degenerate pairs (δ ≈ 0) that would produce rₙ ≈ 0 outliers.
 /// We filter out spacings below `1e-3 × mean_spacing` — well below any
-/// physical spacing but well above numerical noise. For the Penrose
-/// Laplacian with mean spacing δ̄, the smallest genuine gap in the
-/// Cantor spectrum is of order δ̄/3 (the outermost gap ratio), so
-/// 1e-3 × δ̄ is a conservative threshold.
+/// physical spacing but well above numerical noise. Exact degeneracies are
+/// dropped by the same filter.
 ///
 /// Returns `None` if fewer than 3 eigenvalues are provided.
 pub fn level_spacing(eigenvalues: &[f64]) -> Option<LevelSpacing> {
@@ -170,9 +155,7 @@ pub fn level_spacing(eigenvalues: &[f64]) -> Option<LevelSpacing> {
 ///
 /// After `m` steps, the eigenvalues of the m×m tridiagonal matrix T
 /// (the Ritz values) approximate the extremal eigenvalues of the full
-/// operator. For quasicrystal Laplacians, the interior eigenvalues
-/// (which live on a Cantor set) are the interesting ones — Lanczos with
-/// enough steps captures the spectral gaps.
+/// operator.
 ///
 /// ## Algorithm
 ///
@@ -185,10 +168,15 @@ pub fn level_spacing(eigenvalues: &[f64]) -> Option<LevelSpacing> {
 /// qⱼ₊₁ = rⱼ / βⱼ
 /// ```
 ///
-/// In exact arithmetic, the qⱼ are orthonormal. In floating point,
-/// orthogonality is lost after ~√n steps (Paige's theorem), but for
-/// the modest iteration counts used here (< 200), full reorthogonalization
-/// is unnecessary.
+/// In exact arithmetic the qⱼ are orthonormal. In floating point they
+/// are not: without correction, converged eigenvalues reappear as
+/// spurious copies. Every new vector is therefore reorthogonalised
+/// against all earlier ones (O(n·m²), fine for a few thousand vertices).
+/// When the Krylov space closes early the iteration restarts from a
+/// fresh orthogonal vector, so `max_iter >= n` returns the whole
+/// spectrum, repeated eigenvalues included. With fewer steps the results
+/// are Ritz values: good at the ends of the spectrum, not a substitute
+/// for the spectrum inside it.
 ///
 /// Returns (alphas, betas) where T has diagonal `alphas` and
 /// off-diagonal `betas`.
@@ -205,44 +193,63 @@ pub fn lanczos(op: &LatticeOperator, max_iter: usize, seed: u64) -> (Vec<f64>, V
     let n = op.size();
     let m = max_iter.min(n);
 
-    // Deterministic pseudo-random start vector from the seed.
-    let mut q: Vec<f64> = (0..n)
-        .map(|i| {
-            let x = (i as u64 ^ seed).wrapping_mul(0x9E3779B97F4A7C15);
-            ((x >> 33) as f64 / (1u64 << 31) as f64) - 0.5
-        })
-        .collect();
-    let norm: f64 = q.iter().map(|x| x * x).sum::<f64>().sqrt();
-    for x in &mut q {
-        *x /= norm;
-    }
-
-    let mut q_prev = vec![0.0; n];
-    let mut alphas = Vec::with_capacity(m);
-    let mut betas = Vec::with_capacity(m.saturating_sub(1));
-
-    for step in 0..m {
-        let mut r = op.apply_vec(&q);
-
-        let alpha: f64 = r.iter().zip(&q).map(|(a, b)| a * b).sum();
-        for i in 0..n {
-            r[i] -= alpha * q[i];
-            if step > 0 {
-                r[i] -= betas[step - 1] * q_prev[i];
+    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    // Two passes of Gram–Schmidt against the basis.
+    let orthogonalise = |v: &mut [f64], basis: &[Vec<f64>]| {
+        for _ in 0..2 {
+            for q in basis {
+                let c = dot(v, q);
+                for (x, y) in v.iter_mut().zip(q) {
+                    *x -= c * y;
+                }
             }
         }
-        alphas.push(alpha);
+    };
 
-        let beta: f64 = r.iter().map(|x| x * x).sum::<f64>().sqrt();
-        if beta < 1e-14 || step == m - 1 {
+    // Deterministic pseudo-random vectors from the seed (splitmix64).
+    let mut state = seed;
+    let mut random = || -> Vec<f64> {
+        (0..n)
+            .map(|_| {
+                state = state.wrapping_add(0x9E3779B97F4A7C15);
+                let mut z = state;
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+                ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+            })
+            .collect()
+    };
+
+    let mut basis: Vec<Vec<f64>> = Vec::with_capacity(m);
+    let mut alphas = Vec::with_capacity(m);
+    let mut betas = Vec::with_capacity(m.saturating_sub(1));
+    if m == 0 {
+        return (alphas, betas);
+    }
+
+    let mut q = random();
+    let norm = dot(&q, &q).sqrt();
+    q.iter_mut().for_each(|x| *x /= norm);
+
+    loop {
+        let mut r = op.apply_vec(&q);
+        alphas.push(dot(&r, &q));
+        basis.push(q);
+        if basis.len() == m {
             break;
         }
-        betas.push(beta);
-
-        std::mem::swap(&mut q_prev, &mut q);
-        for i in 0..n {
-            q[i] = r[i] / beta;
+        orthogonalise(&mut r, &basis);
+        let mut beta = dot(&r, &r).sqrt();
+        if beta < 1e-10 {
+            // Invariant subspace found: continue in its complement.
+            beta = 0.0;
+            r = random();
+            orthogonalise(&mut r, &basis);
         }
+        let norm = dot(&r, &r).sqrt();
+        r.iter_mut().for_each(|x| *x /= norm);
+        betas.push(beta);
+        q = r;
     }
 
     (alphas, betas)
@@ -530,6 +537,40 @@ mod tests {
                 s.class
             }
         );
+    }
+
+    #[test]
+    fn full_spectrum_keeps_multiplicities() {
+        // Star graph on 9 vertices: eigenvalues 0, 1 (seven times), 9.
+        let coords: Vec<_> = (0..9)
+            .map(|i| crate::coord::LatticeCoord::new([i, -i, 0, 0, 0]).unwrap())
+            .collect();
+        let edges: Vec<_> = (1..9).map(|i| (0, i)).collect();
+        let lap = LatticeOperator::laplacian(&LatticeOperator::from_edges(coords, &edges));
+        let eigs = spectrum(&lap, 9, 42);
+        assert_eq!(eigs.len(), 9);
+        assert!(eigs[0].abs() < 1e-9 && (eigs[8] - 9.0).abs() < 1e-9);
+        assert!(
+            eigs[1..8].iter().all(|e| (e - 1.0).abs() < 1e-9),
+            "{eigs:?}"
+        );
+    }
+
+    #[test]
+    fn full_spectrum_matches_trace() {
+        // Σλ = tr L and Σλ² = tr L²: ghost copies break both.
+        let lap = test_laplacian(3);
+        let eigs = spectrum(&lap, lap.size(), 42);
+        let (mut t1, mut t2) = (0.0, 0.0);
+        for (i, j, w) in lap.iter_entries() {
+            if i == j {
+                t1 += w;
+            }
+            t2 += w * w;
+        }
+        assert_eq!(eigs.len(), lap.size());
+        assert!((eigs.iter().sum::<f64>() - t1).abs() < 1e-6 * t1);
+        assert!((eigs.iter().map(|e| e * e).sum::<f64>() - t2).abs() < 1e-6 * t2);
     }
 
     #[test]

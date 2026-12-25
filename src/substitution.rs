@@ -93,7 +93,7 @@ impl TileCounts {
         c
     }
 
-    /// The thick:thin ratio as an exact ℤ[φ] pair (thick·1 + thin·φ)/thin...
+    /// The thick:thin ratio as an exact ℤ\[φ\] pair (thick·1 + thin·φ)/thin...
     /// Actually returns thick/thin as (thick, thin) — the ratio is
     /// thick·φ⁻¹ + thin or equivalently we track the (a, b) pair such
     /// that ratio = a + bφ.
@@ -110,14 +110,14 @@ impl TileCounts {
 
     /// Deviation from the golden ratio.
     ///
-    /// Returns thick − thin·φ as an exact ℤ[φ] element.
+    /// Returns thick − thin·φ as an exact ℤ\[φ\] element.
     /// After n inflations, |deviation| / total → 0 exponentially.
     pub fn golden_deviation(&self) -> PhiInt {
         PhiInt::new(self.thick as i64, -(self.thin as i64))
     }
 }
 
-/// The substitution matrix M = [[2,1],[1,1]] acting on tile count vectors.
+/// The substitution matrix M = `[[2,1],[1,1]]` acting on tile count vectors.
 ///
 /// det(M) = 1 (unimodular — preserves the integer lattice of count pairs).
 /// Eigenvalues: φ² and φ⁻². PF eigenvalue φ² gives the inflation factor.
@@ -157,7 +157,7 @@ impl SubstitutionMatrix {
         }
     }
 
-    /// The PF eigenvalue as an exact ℤ[φ] element: φ².
+    /// The PF eigenvalue as an exact ℤ\[φ\] element: φ².
     ///
     /// Derived from the characteristic polynomial:
     /// ```text
@@ -176,7 +176,7 @@ impl SubstitutionMatrix {
 }
 
 /// Compute the exact frequency of thick vs thin tiles after n substitutions,
-/// returned as a (numerator, denominator) pair in ℤ[φ].
+/// returned as a (numerator, denominator) pair in ℤ\[φ\].
 ///
 /// After n steps starting from a single thick tile, the counts are
 /// M^n · (1, 0). The ratio thick/thin converges to φ.
