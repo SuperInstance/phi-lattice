@@ -1,6 +1,6 @@
 [package]
 name = "phi-lattice"
-version = "0.6.1"
+version = "0.6.2"
 edition = "2021"
 description = "Sparse fields and operators on quasilattices — Penrose P3 cut-and-project and diffraction, exact Z[phi] arithmetic, layered P3 windows, substitution dynamics, graph Laplacians, and window-space spectral methods"
 license = "MIT"
