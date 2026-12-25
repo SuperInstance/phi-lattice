@@ -2,6 +2,38 @@
 
 Sparse tensor algebra on quasilattices — Penrose cut-and-project tilings, graph Laplacians, spectral methods, and closed-form diffraction.
 
+## Install
+
+```sh
+cargo add phi-lattice
+```
+
+or in Cargo.toml:
+
+```toml
+[dependencies]
+phi-lattice = "0.6.1"
+```
+
+Latest release: **0.6.1** — [docs.rs](https://docs.rs/phi-lattice) · [source](https://github.com/SuperInstance/phi-lattice) · [CHANGELOG](CHANGELOG.md)
+
+## Version history
+
+| Version | Released | What changed |
+|---|---|---|
+| 0.6.1 | 2026-12-25 | Released 2026-12-25. |
+| 0.6.0 | 2026-12-25 | **`LayeredWindow::penrose()` did not give the Penrose tiling.** Its windows were P, φP, φ²P, φ³P. They are now V₁ = P, V₂ = −φP, V₃ = φP, V₄ |
+| 0.5.2 | 2026-12-24 | Released 2026-12-24. |
+| 0.5.1 | 2026-12-24 | Released 2026-12-24. |
+| 0.5.0 | 2026-12-24 | Released 2026-12-24. |
+| 0.4.0 | 2026-12-24 | Released 2026-12-24. |
+| 0.3.0 | 2026-12-24 | Released 2026-12-24. |
+| 0.2.2 | 2026-12-24 | Released 2026-12-24. |
+| 0.2.1 | 2026-12-24 | Released 2026-12-24. |
+| 0.2.0 | 2026-12-24 | Released 2026-12-24. |
+| 0.1.0 | 2026-12-24 | `LatticeCoord` — A₄ lattice coordinate with sum-zero invariant enforced at construction `PhysicalCoord`, `InternalCoord`, `FracInternal` — p |
+
+
 [![Crates.io](https://img.shields.io/crates/v/phi-lattice.svg)](https://crates.io/crates/phi-lattice)
 [![Docs.rs](https://img.shields.io/docsrs/phi-lattice.svg)](https://docs.rs/phi-lattice)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
