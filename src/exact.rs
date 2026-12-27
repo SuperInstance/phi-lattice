@@ -353,10 +353,10 @@ mod tests {
     #[test]
     fn f64_conversion_reasonable() {
         let phi = PhiInt::PHI.to_f64();
-        assert!((phi - std::f64::consts::GOLDEN_RATIO).abs() < 1e-14);
+        assert!((phi - 1.6180339887498948482).abs() < 1e-14);
 
         let x = PhiInt::new(3, 5);
-        let expected = 3.0 + 5.0 * std::f64::consts::GOLDEN_RATIO;
+        let expected = 3.0 + 5.0 * 1.6180339887498948482;
         assert!((x.to_f64() - expected).abs() < 1e-12);
     }
 

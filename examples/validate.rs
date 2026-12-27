@@ -30,7 +30,7 @@ fn main() {
     for i in 1..=8 {
         counts = counts.inflate();
         let ratio = counts.thick as f64 / counts.thin.max(1) as f64;
-        let phi = std::f64::consts::GOLDEN_RATIO;
+        let phi = 1.6180339887498948482;
         let err = (ratio - phi).abs();
         if i <= 4 || i == 8 {
             println!(
@@ -40,7 +40,7 @@ fn main() {
         }
     }
     let final_err =
-        (counts.thick as f64 / counts.thin as f64 - std::f64::consts::GOLDEN_RATIO).abs();
+        (counts.thick as f64 / counts.thin as f64 - 1.6180339887498948482).abs();
     assert!(final_err < 1e-5, "frequency should converge to φ");
     println!(
         "   ✓ converged to φ in 8 iterations (error = {:.2e})",
