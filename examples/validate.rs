@@ -11,6 +11,7 @@
 //! 4. Layer indexing correctly identifies the P3 window layers
 //! 5. f64 vs ℤ[φ] comparison shows where exact arithmetic matters
 
+use phi_lattice::anyon::PHI;
 use phi_lattice::exact::PhiInt;
 use phi_lattice::layered::{Layer, LayeredWindow};
 use phi_lattice::substitution::{SubstitutionMatrix, TileCounts};
@@ -30,7 +31,7 @@ fn main() {
     for i in 1..=8 {
         counts = counts.inflate();
         let ratio = counts.thick as f64 / counts.thin.max(1) as f64;
-        let phi = 1.6180339887498948482;
+        let phi = PHI;
         let err = (ratio - phi).abs();
         if i <= 4 || i == 8 {
             println!(
@@ -39,8 +40,7 @@ fn main() {
             );
         }
     }
-    let final_err =
-        (counts.thick as f64 / counts.thin as f64 - 1.6180339887498948482).abs();
+    let final_err = (counts.thick as f64 / counts.thin as f64 - PHI).abs();
     assert!(final_err < 1e-5, "frequency should converge to φ");
     println!(
         "   ✓ converged to φ in 8 iterations (error = {:.2e})",

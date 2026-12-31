@@ -351,6 +351,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::approx_constant, clippy::excessive_precision)]
     fn f64_conversion_reasonable() {
         let phi = PhiInt::PHI.to_f64();
         assert!((phi - 1.6180339887498948482).abs() < 1e-14);

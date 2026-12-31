@@ -98,26 +98,41 @@ impl PentagonWindow {
 
     /// Is this internal coordinate inside the pentagon window?
     ///
-    /// Uses the winding-number / ray-casting test. Points on the
-    /// boundary are considered inside (closed window).
+    /// The window is **closed**: points on the boundary are inside.
+    ///
+    /// The test is a half-plane test against the five edges of the
+    /// (convex) pentagon, so it does not depend on the direction of the
+    /// boundary the way a ray-casting test does. A point within
+    /// `1e-12 * max(1, radius)` of an edge is treated as lying on that
+    /// edge and is therefore inside.
     pub fn accepts(&self, coord: InternalCoord) -> bool {
         let verts = self.vertices();
         let (x, y) = (coord.x, coord.y);
+        let tol = 1e-12 * self.radius.max(1.0);
 
-        // Ray-casting: count crossings of horizontal ray to the right.
-        let mut crossings = 0;
+        // Half-plane test: the vertices are counterclockwise, so the
+        // interior lies to the left of every directed edge, and the
+        // signed distance from a point to an edge line is
+        // `cross / edge_len`. A point is inside when it is on the
+        // inner side of all five edges, up to the tolerance.
+        //
+        // Written as an acceptance test rather than a rejection test so
+        // that a degenerate window (zero radius) and a non-finite
+        // radius fail closed, as the previous test did.
         for i in 0..5 {
             let (x1, y1) = verts[i];
             let (x2, y2) = verts[(i + 1) % 5];
-            if (y1 <= y && y2 > y) || (y2 <= y && y1 > y) {
-                let t = (y - y1) / (y2 - y1);
-                let x_cross = x1 + t * (x2 - x1);
-                if x_cross > x {
-                    crossings += 1;
-                }
+            let cross = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1);
+            let edge_len = ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)).sqrt();
+            // `partial_cmp` returns `None` for a NaN distance, which is
+            // treated as outside: a degenerate or non-finite window
+            // accepts nothing, as the previous test did.
+            match (cross / edge_len).partial_cmp(&-tol) {
+                Some(std::cmp::Ordering::Less) | None => return false,
+                _ => {}
             }
         }
-        crossings % 2 == 1
+        true
     }
 
     /// Fourier transform of the window indicator function at wavevector k.
@@ -303,6 +318,21 @@ pub fn diffraction_pattern(
 mod tests {
     use super::*;
 
+    /// Step one ULP toward zero.
+    ///
+    /// For a positive value that is one bit-pattern decrement; for a
+    /// negative value the bit pattern grows as the magnitude shrinks, so
+    /// it is one increment. Zero is returned unchanged.
+    fn step_toward_zero(x: f64) -> f64 {
+        if x > 0.0 {
+            f64::from_bits(x.to_bits() - 1)
+        } else if x < 0.0 {
+            f64::from_bits(x.to_bits() + 1)
+        } else {
+            x
+        }
+    }
+
     #[test]
     fn pentagon_area_matches_formula() {
         let w = PentagonWindow::unit();
@@ -321,6 +351,133 @@ mod tests {
     fn pentagon_origin_inside() {
         let w = PentagonWindow::unit();
         assert!(w.accepts(InternalCoord { x: 0.0, y: 0.0 }));
+    }
+
+    /// The pentagon window is closed: a point on the boundary is inside.
+    ///
+    /// Every vertex and every edge midpoint of the unit pentagon lies on
+    /// the boundary, and all of them must be accepted.
+    #[test]
+    fn pentagon_boundary_is_inside() {
+        let w = PentagonWindow::unit();
+        let verts = w.vertices();
+
+        for (i, &(x, y)) in verts.iter().enumerate() {
+            assert!(
+                w.accepts(InternalCoord { x, y }),
+                "vertex {} ({}, {}) is on the boundary and must be inside",
+                i,
+                x,
+                y
+            );
+        }
+
+        for i in 0..5 {
+            let (x1, y1) = verts[i];
+            let (x2, y2) = verts[(i + 1) % 5];
+            let (x, y) = ((x1 + x2) / 2.0, (y1 + y2) / 2.0);
+            assert!(
+                w.accepts(InternalCoord { x, y }),
+                "midpoint of edge {} ({}, {}) is on the boundary and must be inside",
+                i,
+                x,
+                y
+            );
+        }
+    }
+
+    /// A point just inside the boundary is still inside.
+    ///
+    /// The pentagon is convex and contains the origin, so a vertex
+    /// moved one ULP toward the origin lies strictly inside. The
+    /// result must not depend on which vertex is sampled.
+    #[test]
+    fn pentagon_one_ulp_inside_is_inside() {
+        let w = PentagonWindow::unit();
+        let verts = w.vertices();
+
+        for (i, &(x, y)) in verts.iter().enumerate() {
+            let (ix, iy) = (step_toward_zero(x), step_toward_zero(y));
+            assert!(
+                w.accepts(InternalCoord { x: ix, y: iy }),
+                "one ULP inside vertex {} ({}, {}) must be inside",
+                i,
+                ix,
+                iy
+            );
+        }
+    }
+
+    /// The origin is strictly inside the window.
+    #[test]
+    fn pentagon_origin_is_inside() {
+        let w = PentagonWindow::unit();
+        assert!(w.accepts(InternalCoord { x: 0.0, y: 0.0 }));
+    }
+
+    /// A point clearly outside the boundary is outside.
+    ///
+    /// The closed window must not leak: a point one part in (10^9)
+    /// beyond a vertex is well outside the boundary tolerance and must
+    /// be rejected.
+    #[test]
+    fn pentagon_beyond_tolerance_is_outside() {
+        let w = PentagonWindow::unit();
+        let verts = w.vertices();
+
+        for (i, &(x, y)) in verts.iter().enumerate() {
+            let (ox, oy) = (x * (1.0 + 1e-9), y * (1.0 + 1e-9));
+            assert!(
+                !w.accepts(InternalCoord { x: ox, y: oy }),
+                "vertex {} pushed out to ({}, {}) must be outside",
+                i,
+                ox,
+                oy
+            );
+        }
+    }
+
+    /// The boundary tolerance is explicit and closed.
+    ///
+    /// A point just beyond an edge, but within the \(10^{-12}\)
+    /// tolerance of it, is treated as lying on the boundary and is
+    /// therefore inside. A point the same distance beyond the boundary
+    /// tolerance is outside.
+    #[test]
+    fn pentagon_boundary_tolerance_is_closed() {
+        let w = PentagonWindow::unit();
+        let (vx, vy) = w.vertices()[0];
+
+        // Just beyond vertex 0, but within the tolerance of it.
+        let near = InternalCoord {
+            x: vx * (1.0 + 1e-13),
+            y: vy * (1.0 + 1e-13),
+        };
+        assert!(
+            w.accepts(near),
+            "a point within the boundary tolerance must be inside"
+        );
+
+        // Well beyond the tolerance.
+        let far = InternalCoord {
+            x: vx * (1.0 + 1e-9),
+            y: vy * (1.0 + 1e-9),
+        };
+        assert!(
+            !w.accepts(far),
+            "a point beyond the boundary tolerance must be outside"
+        );
+    }
+
+    /// A degenerate window accepts nothing.
+    ///
+    /// With a zero radius the pentagon has no interior, so no point is
+    /// accepted — including the origin.
+    #[test]
+    fn pentagon_degenerate_window_accepts_nothing() {
+        let w = PentagonWindow { radius: 0.0 };
+        assert!(!w.accepts(InternalCoord { x: 0.0, y: 0.0 }));
+        assert!(!w.accepts(InternalCoord { x: 1.0, y: 0.0 }));
     }
 
     #[test]

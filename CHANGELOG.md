@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.4] - 2026-12-31
+
+### Fixed
+
+- **The pentagon window was not closed, though the docs said it was.**
+  `PentagonWindow::accepts` used a winding-number / ray-casting test whose
+  strict `x_cross > x` comparison, together with vertex degeneracy at the
+  ray's own height, rejected some boundary points and accepted others.
+  The result depended on the direction of the boundary rather than on the
+  point: of the ten reference boundary samples (five vertices, five edge
+  midpoints) the published 0.6.3 accepted six and rejected four, and a
+  one-ULP perturbation flipped the verdict at several of them
+  (boundary-behavior probe 2026-12-30).
+
+  `accepts` now tests the point against each of the five edge half-planes,
+  so the boundary is handled uniformly, and it accepts the boundary
+  explicitly, with a tolerance of `1e-12 * max(1, radius)` measured as
+  distance to the edge. A point on the boundary is inside; a point further
+  outside than the tolerance is outside. A degenerate window (zero radius)
+  still accepts nothing.
+
+  The accepted set is unchanged away from the boundary: over a 4,000,000
+  point random sample and a 401x401 grid the new and old predicates agree
+  everywhere, and over the 1,182,285 A4 lattice points enumerated at
+  radius 12 they agree on every point, since no A4 lattice point lands
+  within 1.7e-2 of the boundary. The generated patches are therefore
+  byte-identical to 0.6.3 at root radii 4, 5, 8 and 12.
+
+### Documentation
+
+- README: the acceptance window is described as closed, and the install
+  snippet and version history point at the current release.
+
+## [0.6.3] - 2026-12-27
+
+### Fixed
+
+- The golden-ratio constant is inlined instead of taken from
+  `std::f64::consts::GOLDEN_RATIO`, which is not available on Rust 1.70.
+
 ## [0.6.2] - 2026-12-25
 
 ### Documentation

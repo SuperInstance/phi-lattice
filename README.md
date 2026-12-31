@@ -12,15 +12,17 @@ or in Cargo.toml:
 
 ```toml
 [dependencies]
-phi-lattice = "0.6.2"
+phi-lattice = "0.6.4"
 ```
 
-Latest release: **0.6.2** — [docs.rs](https://docs.rs/phi-lattice) · [source](https://github.com/SuperInstance/phi-lattice) · [CHANGELOG](CHANGELOG.md)
+Latest release: **0.6.4** — [docs.rs](https://docs.rs/phi-lattice) · [source](https://github.com/SuperInstance/phi-lattice) · [CHANGELOG](CHANGELOG.md)
 
 ## Version history
 
 | Version | Released | What changed |
 |---|---|---|
+| 0.6.4 | 2026-12-31 | The pentagon window is closed: points on the boundary are inside. |
+| 0.6.3 | 2026-12-27 | Golden-ratio constant inlined, so the crate builds on Rust 1.70. |
 | 0.6.2 | 2026-12-25 | Released 2026-12-25. |
 | 0.6.1 | 2026-12-25 | README: install instructions, the latest version, and a version history. |
 | 0.6.0 | 2026-12-25 | **`LayeredWindow::penrose()` did not give the Penrose tiling.** Its windows were P, φP, φ²P, φ³P. They are now V₁ = P, V₂ = −φP, V₃ = φP, V₄ |
@@ -163,6 +165,7 @@ single-window A₄ set, from Ritz values rather than the spectrum.
 ## Scientific background
 
 - **Cut-and-project**: Z⁵ points with index Σn mod 5 = γ ∈ {1,2,3,4} whose internal projection lies in window V_γ (shifted slightly off the singular position) are the vertices of a Penrose P3 rhomb tiling.
+- **Acceptance window**: the single pentagon window is closed — a point on its boundary is inside — with a tolerance of 1e-12 relative to the window radius.
 - **Graph Laplacian spectrum**: The Penrose Laplacian has highly degenerate, locally supported eigenstates and fractal-looking wavefunctions. The fine structure of its spectrum in the infinite-volume limit is not something this crate establishes.
 - **Diffraction**: The diffraction of a model set is supported on the projection of the reciprocal lattice. Amplitudes are Fourier transforms of the windows; the polygon transform is closed-form, no numerical integration.
 

@@ -97,9 +97,14 @@ impl FibonacciAnyon {
 
 /// The golden ratio φ = (1 + √5)/2.
 ///
-/// Alias for [`1.6180339887498948482`]. This is the quantum
+/// Alias for `1.6180339887498948482`. This is the quantum
 /// dimension of the Fibonacci anyon τ.
-pub const PHI: f64 = 1.6180339887498948482; // (1+sqrt(5))/2; std has no GOLDEN_RATIO const
+///
+/// The value is written out rather than taken from
+/// `std::f64::consts::GOLDEN_RATIO`, which is not available on this
+/// crate's minimum supported Rust version.
+#[allow(clippy::approx_constant, clippy::excessive_precision)]
+pub const PHI: f64 = 1.6180339887498948482; // (1+sqrt(5))/2
 
 /// Fuse two anyons: a × b → Σ_c N_{ab}^c · c.
 ///
